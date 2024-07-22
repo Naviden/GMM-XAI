@@ -1,6 +1,5 @@
 import numpy as np
 import matplotlib.pyplot as plt
-from numpy import random
 from scipy.stats import multivariate_normal
 from sklearn import mixture
 import itertools
@@ -10,17 +9,13 @@ from itertools import combinations
 from sklearn.datasets import make_classification
 from itertools import permutations
 from sklearn.metrics import accuracy_score
-from tqdm.notebook import tqdm
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.model_selection import train_test_split
-from sklearn.ensemble import RandomForestClassifier
 from sklearn.inspection import permutation_importance
 import pandas as pd
 from sklearn.cluster import KMeans
 import matplotlib.patches as patches
 from matplotlib.lines import Line2D  
-import warnings
 from functions import *
+from ucimlrepo import fetch_ucirepo 
 
 
 def find_best_mapping(labels1, labels2):
@@ -142,9 +137,9 @@ def all_subsets(lst):
     return subsets
 
 
-def get_limits(u, sd):
-    lower = u - (3 * sd)
-    upper = u + (3 * sd)
+def get_limits(u, sd, num_sd=3):
+    lower = u - (num_sd * sd)
+    upper = u + (num_sd * sd)
     return lower, upper
 
 def standard_gmm(X, n_components, plot=False, random_state=42):
@@ -826,3 +821,25 @@ def explain_feature_by_class(blackbox, X_test_orig, X_test, y_test):
         plt.legend(handles=pppatches, loc='lower center', ncol=4)
 
         plt.show()
+
+def prepare_data(dataset: str):
+    """
+    returns the X and y dataframes for the given dataset
+    """
+    dataset_code = {
+        'adult': 2,
+        'rice': 545,
+        'mushroom': 73,
+        'german_credit': 144,
+        'obesity': 544,
+        'contraceptive': 30,
+        'nursery': 76,
+        'car_evaluation': 19
+    }
+    assert dataset in dataset_code.keys(
+    ), f'you can only choose one of the following datasets:\n{list(dataset_code.keys())}'
+    data = fetch_ucirepo(id=dataset_code[dataset])
+
+    X = data.data.features
+    y = data.data.targets
+    return X, y
