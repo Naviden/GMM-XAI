@@ -210,6 +210,7 @@ def min_max_normalizer(data, col, val, inverse=False):
 
 
 def explain(model, n_components, dimension, aggregate=True, verbose=False):
+    # model is made by standard_gmm function
     c = model.covariances_
     m = model.means_
     res = []
