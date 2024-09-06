@@ -13,15 +13,15 @@ from sklearn.inspection import permutation_importance
 import pandas as pd
 from sklearn.cluster import KMeans
 import matplotlib.patches as patches
-from matplotlib.lines import Line2D  
+from matplotlib.lines import Line2D
 from functions import *
-from ucimlrepo import fetch_ucirepo 
+from ucimlrepo import fetch_ucirepo
 
 
 def find_best_mapping(labels1, labels2):
     unique_labels1 = list(set(labels1))
     unique_labels2 = list(set(labels2))
-    
+
     best_match = 0
     best_mapping = None
 
@@ -31,11 +31,12 @@ def find_best_mapping(labels1, labels2):
 
     # Generate all possible mappings
     for perm in permutations(unique_labels2):
-        mapping = {label1: label2 for label1, label2 in zip(unique_labels1, perm)}
+        mapping = {label1: label2 for label1,
+                   label2 in zip(unique_labels1, perm)}
         mapped_labels1 = [mapping[label] for label in labels1]
 
         # Calculate match percentage
- 
+
         match = accuracy_score(mapped_labels1, labels2)
 
         if match > best_match:
@@ -100,6 +101,7 @@ def gen_data_make_classification(k=3,
 
     return X, y
 
+
 def plot_results(X, Y_, means, covariances, index, title):
     splot = plt.subplot(2, 1, 1 + index)
     for i, (mean, covar, color) in enumerate(zip(means, covariances, color_iter)):
@@ -116,13 +118,14 @@ def plot_results(X, Y_, means, covariances, index, title):
         # Plot an ellipse to show the Gaussian component
         angle = np.arctan(u[1] / u[0])
         angle = 180.0 * angle / np.pi  # convert to degrees
-        ell = mpl.patches.Ellipse(mean, v[0], v[1], angle=180.0 + angle, color=color)
+        ell = mpl.patches.Ellipse(
+            mean, v[0], v[1], angle=180.0 + angle, color=color)
         ell.set_clip_box(splot.bbox)
         ell.set_alpha(0.5)
         splot.add_artist(ell)
 
-    #plt.xlim(-9.0, 5.0)
-    #plt.ylim(-3.0, 6.0)
+    # plt.xlim(-9.0, 5.0)
+    # plt.ylim(-3.0, 6.0)
     plt.xticks(())
     plt.yticks(())
     plt.title(title)
@@ -142,16 +145,17 @@ def get_limits(u, sd, num_sd=3):
     upper = u + (num_sd * sd)
     return lower, upper
 
+
 def standard_gmm(X, n_components, plot=False, random_state=42):
-    
+
     color_iter = itertools.cycle(
         ["navy", "c", "cornflowerblue", "gold", "darkorange"])
 
     # Fit a Gaussian mixture with EM
     gmm = mixture.GaussianMixture(n_components=n_components,
-                                   covariance_type="full",
-                                   init_params='k-means++',
-                                     random_state=random_state).fit(X)
+                                  covariance_type="full",
+                                  init_params='k-means++',
+                                  random_state=random_state).fit(X)
     if plot:
         plot_results(X, gmm.predict(X), gmm.means_, gmm.covariances_, 0,
                      "Gaussian Mixture")
@@ -180,6 +184,7 @@ def dirichlet_gmm(X, n_components, plot=False):
         plt.show()
     return dpgmm
 
+
 def plot_elbow(data, n_components,  title):
     wcss = []
     for i in range(1, n_components+1):
@@ -198,9 +203,8 @@ def plot_elbow(data, n_components,  title):
     plt.show()
 
 
-
 def min_max_normalizer(data, col, val, inverse=False):
-    
+
     min_max = data.describe().iloc[[3, 7], :].T
     min_max = min_max.loc[col, :].values
     if not inverse:
@@ -217,7 +221,6 @@ def explain(model, n_components, dimension, aggregate=True, verbose=False):
     for i in range(n_components):
         if verbose:
             print(f'Distribution {i+1}:')
-        
 
         for f in range(dimension):
 
@@ -228,7 +231,8 @@ def explain(model, n_components, dimension, aggregate=True, verbose=False):
             lower = get_limits(u, sd)[0]
             upper = get_limits(u, sd)[1]
             if verbose:
-                print(f'Feature {f + 1} is between {lower:.3} and {upper:.3}\n')
+                print(
+                    f'Feature {f + 1} is between {lower:.3} and {upper:.3}\n')
             res.append([i, f, u,  lower, upper])
     df = pd.DataFrame(res)
     df.columns = ['dist', 'feature', 'mean', 'lower', 'upper']
@@ -251,6 +255,7 @@ def get_data_ranges(target_names, feature_names, models, class_component):
 
     return range_data
 
+
 def get_permutation_importance(blackbox, X_test, y_test, feature_names,  random_state=42):
     result = permutation_importance(blackbox,
                                     X_test,
@@ -263,8 +268,9 @@ def get_permutation_importance(blackbox, X_test, y_test, feature_names,  random_
                                    index=feature_names)
     return forest_importances
 
+
 def plot_importances(blackbox, X_test, y_test, feature_names, random_state=42):
-    
+
     result = permutation_importance(blackbox,
                                     X_test,
                                     y_test,
@@ -272,7 +278,8 @@ def plot_importances(blackbox, X_test, y_test, feature_names, random_state=42):
                                     random_state=random_state,
                                     n_jobs=2)
 
-    forest_importances = get_permutation_importance(blackbox, X_test, y_test, feature_names, random_state=random_state)
+    forest_importances = get_permutation_importance(
+        blackbox, X_test, y_test, feature_names, random_state=random_state)
     fig, ax = plt.subplots()
     forest_importances.plot.bar(yerr=result.importances_std, ax=ax)
     ax.set_title("Feature importances using permutation on full model")
@@ -280,8 +287,8 @@ def plot_importances(blackbox, X_test, y_test, feature_names, random_state=42):
     fig.tight_layout()
     plt.show()
 
-def bic_aic_evaluation(data, max_component, random_state=42):
 
+def bic_aic_evaluation(data, max_component, random_state=42):
 
     # Range of number of components to try
     n_components_range = range(1, max_component)
@@ -296,7 +303,8 @@ def bic_aic_evaluation(data, max_component, random_state=42):
     # Fit GMMs with different number of components and covariance types
     for cov_type in covariance_types:
         for n_components in n_components_range:
-            gmm = mixture.GaussianMixture(n_components=n_components, covariance_type=cov_type, random_state=random_state)
+            gmm = mixture.GaussianMixture(
+                n_components=n_components, covariance_type=cov_type, random_state=random_state)
             gmm.fit(data)
             bics[cov_type].append(gmm.bic(data))
             aics[cov_type].append(gmm.aic(data))
@@ -306,7 +314,8 @@ def bic_aic_evaluation(data, max_component, random_state=42):
 
     for cov_type in covariance_types:
         plt.plot(n_components_range, bics[cov_type], label=f'BIC {cov_type}')
-        plt.plot(n_components_range, aics[cov_type], '--', label=f'AIC {cov_type}')
+        plt.plot(n_components_range,
+                 aics[cov_type], '--', label=f'AIC {cov_type}')
 
     plt.xlabel('Number of Components')
     plt.ylabel('BIC / AIC')
@@ -315,8 +324,10 @@ def bic_aic_evaluation(data, max_component, random_state=42):
     plt.show()
 
 
-
 def create_models(data, target_names, class_components):
+    """
+    data is the transformed (normalized) of X_test
+    """
     models = []
     for t, n_component in zip(target_names, class_components):
         temp = data[data['pred'] == t].iloc[:, :-1].values
@@ -343,7 +354,7 @@ def explain_class_by_features(blackbox,
     imp = forest_importances.values
     imp_norm = [(x - min(imp)) / (max(imp) - min(imp)) for x in imp]
 
-    #https://rgbcolorpicker.com/0-1
+    # https://rgbcolorpicker.com/0-1
     data_colors = [(0.22, 0.69, 0.22), (0.416, 0.639, 1)]
 
     for cl, t_name, data_color in zip(range(len(target_names)), target_names,
@@ -381,7 +392,7 @@ def explain_class_by_features(blackbox,
             if max_val > 1:
                 max_val = 1
 
-            #=======================================================================
+            # =======================================================================
 
             # grey background
             grey_bg = patches.Rectangle(
@@ -396,7 +407,7 @@ def explain_class_by_features(blackbox,
             if im == 0:
                 im = 0.1
 
-            #=======================================================================
+            # =======================================================================
 
             # data range
             data_range = patches.Rectangle((min_val, c),
@@ -407,15 +418,14 @@ def explain_class_by_features(blackbox,
                                            linewidth=1)
             ax.add_patch(data_range)
 
-            #=======================================================================
+            # =======================================================================
 
             # mean value line
             mean_value = results[results['feature'] == c]['mean'][c]
             mean_val_orig = min_max_normalizer(X_test_orig,
-                                              f_name,
-                                              mean_value,
-                                              inverse=True)
-            
+                                               f_name,
+                                               mean_value,
+                                               inverse=True)
 
             plt.vlines(mean_value,
                        c - 0.1, ((c + 0.6)),
@@ -428,7 +438,7 @@ def explain_class_by_features(blackbox,
                      fontsize=7,
                      color='indigo',
                      alpha=0.9)
-            #=======================================================================
+            # =======================================================================
 
             # data range labels
             if min_val > 0 and abs(min_val - mean_value) > 0.14:
@@ -442,35 +452,35 @@ def explain_class_by_features(blackbox,
                          c + 0.15,
                          f'{max_val_orig:.1f}',
                          fontsize=7)
-            #=======================================================================
+            # =======================================================================
 
             # data original labels
             plt.text(-0.13, c + 0.15, f'{min_data:.1f}', fontsize=9)
             plt.text(1.02, c + 0.15, f'{max_data:.1f}', fontsize=9)
 
-            #=======================================================================
+            # =======================================================================
 
             # feature label
             feature_name = f_name
-            #if len(feature_name) > 14:
+            # if len(feature_name) > 14:
             #    feature_name = feature_name[:15] + '...'
             plt.text(-0.7, c + 0.15, feature_name, weight='bold', fontsize=9)
-            #=======================================================================
+            # =======================================================================
             # drawing miscalssifications
             if draw_misclassification:
                 tempak = test_data[(test_data['pred_correct'] == 0) & (
                     test_data['class'] == t_name)][f_name].tolist()
                 for i in tempak:
 
-                    plt.scatter(i, c , c='r', marker='X', s=2)
+                    plt.scatter(i, c, c='r', marker='X', s=2)
 
         # min max labels
         plt.text(-0.13, c + 1., 'Min', fontsize=9, weight='bold')
         plt.text(1.02, c + 1., 'Max', fontsize=9, weight='bold')
-        #=======================================================================
+        # =======================================================================
 
         # Set the aspect ratio to be equal
-        #ax.set_aspect('equal')
+        # ax.set_aspect('equal')
 
         ax.set_xlim(-0.8, 1.2)
         ax.set_ylim(-0.5, len(X_test.columns) + 0.5)
@@ -481,6 +491,7 @@ def explain_class_by_features(blackbox,
         plt.title(t_name)
 
         plt.show()
+
 
 def class_feature_min_max(blackbox, test_data, X_test, y_test, target_names,
                           models, class_components):
@@ -515,12 +526,13 @@ def class_feature_min_max(blackbox, test_data, X_test, y_test, target_names,
 
             min_val_norm = min_max_normalizer(test_data, f_name, min_val)
             max_val_norm = min_max_normalizer(test_data, f_name, max_val)
-            
+
             res.append([t_name, f_name, min_val_norm, max_val_norm])
     res = pd.DataFrame(res)
     res.columns = ['Label', 'Feature', 'min', 'max']
-    
+
     return res
+
 
 def joint_explanation_plot(selected_features,
                            blackbox,
@@ -550,14 +562,14 @@ def joint_explanation_plot(selected_features,
                                        facecolor=(*col, 0.2),
                                        linewidth=1)
         ax.add_patch(data_range)
-        #plt.text(temp[0][2] + 0.01, temp[1][2] + 0.01, label)
-    #============================================================================
+        # plt.text(temp[0][2] + 0.01, temp[1][2] + 0.01, label)
+    # ============================================================================
     # Adding points
     xx = X_test[selected_features[0]].values
     yy = X_test[selected_features[1]].values
 
     plt.scatter(xx, yy, c='k', s=1)
-    #============================================================================
+    # ============================================================================
     # Adding legend
     pppatches = [
         patches.Patch(color=color, label=class_name)
@@ -565,7 +577,7 @@ def joint_explanation_plot(selected_features,
     ]
     plt.legend(handles=pppatches)
 
-    #============================================================================
+    # ============================================================================
     # Adding analysis points
     if analysis_type == 'misclassification':
 
@@ -578,7 +590,7 @@ def joint_explanation_plot(selected_features,
         for i, confident in enumerate(test['confident']):
             if not confident:
                 plt.scatter(xx[i], yy[i], c='r', marker='X', s=2)
-    #============================================================================
+    # ============================================================================
 
     ax.set_aspect('equal')
     ax.set_xlim(-0.1, 1.1)
@@ -592,7 +604,7 @@ def joint_explanation_plot(selected_features,
     plt.suptitle(suptitle)
     plt.title(analysis_type.title())
 
-    #============================================================================
+    # ============================================================================
     # Making Axis ticks
     new_tick_locations = np.linspace(0, 1, num=5)
 
@@ -613,11 +625,12 @@ def joint_explanation_plot(selected_features,
 
     plt.show()
 
+
 def density_plots(selected_features,
-                           X_test_orig,
-                           test,
-                           class_components,
-                           target_names):
+                  X_test_orig,
+                  test,
+                  class_components,
+                  target_names):
     fig, ax = plt.subplots()
     cmaps = ['viridis', 'plasma']
     plt.scatter(test[selected_features].iloc[:, 0],
@@ -660,7 +673,7 @@ def density_plots(selected_features,
     plt.ylabel(selected_features[1])
     plt.title('Density Plots for GMM Components')
 
-    #============================================================================
+    # ============================================================================
     # Making Axis ticks
     new_tick_locations = np.linspace(0, 1, num=5)
 
@@ -684,10 +697,10 @@ def density_plots(selected_features,
 
 def explain_feature_by_class(blackbox, X_test_orig, X_test, y_test):
     plt.rcParams['figure.figsize'] = [15, 5]
-    data_color = (0.22, 0.69, 0.22)  #https://rgbcolorpicker.com/0-1
+    data_color = (0.22, 0.69, 0.22)  # https://rgbcolorpicker.com/0-1
 
     blackbox_importances = get_permutation_importance(blackbox, X_test_orig, y_test,
-                                                    X_test.columns)
+                                                      X_test.columns)
     imp = blackbox_importances.values
     imp_norm = [(x - min(imp)) / (max(imp) - min(imp)) for x in imp]
 
@@ -723,14 +736,13 @@ def explain_feature_by_class(blackbox, X_test_orig, X_test, y_test):
             # ========================================================================
             # Adding grey background
             grey_bg = patches.Rectangle(
-                (0, class_ind+ 2 ),
+                (0, class_ind + 2),
                 1,
                 0.5,
                 facecolor='black',
                 alpha=0.1,
             )
             ax.add_patch(grey_bg)
-
 
             # ========================================================================
             # Getting start and end of each range box
@@ -739,8 +751,7 @@ def explain_feature_by_class(blackbox, X_test_orig, X_test, y_test):
             max_val = results[results['feature'] ==
                               feature_ind]['upper'][feature_ind]
 
-
-            #print(f_name, min_val, max_val)
+            # print(f_name, min_val, max_val)
 
             # original data
             min_data = X_test_orig.describe().iloc[[3, 7], :].T.loc[
@@ -792,7 +803,7 @@ def explain_feature_by_class(blackbox, X_test_orig, X_test, y_test):
                          class_ind + 2.22,
                          f'{max_val_orig:.1f}',
                          fontsize=7)
-            #=======================================================================
+            # =======================================================================
 
             # data original labels
             plt.text(-0.05, class_ind + 2.22, f'{min_data:.1f}', fontsize=9)
@@ -800,7 +811,7 @@ def explain_feature_by_class(blackbox, X_test_orig, X_test, y_test):
             # ========================================================================
 
         # Set the aspect ratio to be equal
-        #ax.set_aspect('equal')
+        # ax.set_aspect('equal')
 
         ax.set_xlim(-0.1, 1.1)
         ax.set_ylim(1.5, 4)
@@ -823,6 +834,7 @@ def explain_feature_by_class(blackbox, X_test_orig, X_test, y_test):
 
         plt.show()
 
+
 def prepare_data(dataset: str):
     """
     returns the X and y dataframes for the given dataset
@@ -844,3 +856,171 @@ def prepare_data(dataset: str):
     X = data.data.features
     y = data.data.targets
     return X, y
+
+
+def new_exp_by_class(
+        blackbox,
+        test_data,
+        X_test_orig,
+        X_test_trans,
+        y_test,
+        target_names,
+        models,
+        class_components,
+        query_index,  # which record do you want to use as the query?
+        feature_names,
+        X_test_0,
+        y_test_0,
+        weighted=True):
+
+    # getting feature importance
+    forest_importances = get_permutation_importance(blackbox, X_test_0,
+                                                    y_test_0,
+                                                    X_test_trans.columns)
+    imp = forest_importances.values
+    imp_norm = [(x - min(imp)) / (max(imp) - min(imp)) for x in imp]
+    # ----------------------------------------------------------------------
+
+    model_num = 0
+
+    ordered_columns = list(forest_importances.sort_values().index)
+
+    for cl, t_name in zip(range(len(target_names)), target_names):
+        # getting explanations
+        results = explain(models[cl], class_components[cl],
+                          len(X_test_trans.columns), True, False)
+
+        fig, ax = plt.subplots()
+
+        # for each feature
+        for c, im, f_name in zip(range(len(X_test_trans.columns)), imp_norm,
+                                 ordered_columns):
+            old_order = {k: i for i, k in enumerate(X_test_orig.columns)}
+            temp_c = old_order[f_name]
+
+            # getting lower and upper limits
+            min_val = results[results['feature'] == temp_c]['lower'][temp_c]
+            max_val = results[results['feature'] == temp_c]['upper'][temp_c]
+            # above values are normalized values
+
+            # original data
+            min_data = X_test_orig.describe().iloc[[3, 7], :].T.loc[
+                f_name, :]['min']
+            max_data = X_test_orig.describe().iloc[[3, 7], :].T.loc[
+                f_name, :]['max']
+
+            if min_val < 0:
+                min_val = 0
+            if max_val > 1:
+                max_val = 1
+
+            # =======================================================================
+
+            # grey background
+            grey_bg = patches.Rectangle(
+                (0, c),
+                1,
+                0.5,
+                facecolor='black',
+                alpha=0.1,
+            )
+            ax.add_patch(grey_bg)
+
+            if im == 0:
+                im = 0.1
+
+            # =======================================================================
+            # data original labels
+            plt.text(-0.13, c + 0.15, f'{min_data:.1f}', fontsize=9)
+            plt.text(1.02, c + 0.15, f'{max_data:.1f}', fontsize=9)
+            # =======================================================================
+            # feature label
+            feature_name = f_name
+            plt.text(-0.7, c + 0.15, feature_name, weight='bold', fontsize=9)
+            # =======================================================================
+
+        # Drawing lines
+        # using train data for lines
+        # temp_data = test[test['pred'] == t_name].reset_index(drop=True)
+        # gen_data.append(temp_data)
+
+        # using generated data for lines
+
+        temp_data = pd.DataFrame(models[model_num].sample(1_000)[0])
+        temp_data.columns = feature_names
+        temp_data = temp_data[
+            ordered_columns]  # ordering columns based on their importance
+
+        for i in range(len(temp_data)):
+            data = [(x, y + 0.25) for x, y in zip(temp_data.loc[i, :].values,
+                                                  range(len(feature_names)))]
+            x, y = zip(*data)
+
+            plt.plot(x, y, marker='o', markersize=1, color='k',
+                     alpha=0.05)  # 'o' is for circle markers at points
+            plt.title("Line Plot of Points")
+        # =======================================================================
+        # Drawing median lines
+        medians = temp_data.describe().loc['50%'].values
+        data = [(x, y + 0.25)
+                for x, y in zip(medians, range(len(feature_names)))]
+        x, y = zip(*data)
+        median_line = np.array(x)
+
+        plt.plot(x,
+                 y,
+                 marker='o',
+                 markersize=10,
+                 color='r',
+                 alpha=1,
+                 markeredgecolor='k')  # 'o' is for circle markers
+
+        # min max labels
+        plt.text(-0.13, c + 1., 'Min', fontsize=9, weight='bold')
+        plt.text(1.02, c + 1., 'Max', fontsize=9, weight='bold')
+        # =======================================================================
+        # drawing query line
+        data = [(x, y + 0.25) for x, y in zip(test_data.loc[query_index, :].values,
+                                              range(len(feature_names)))]
+        x, y = zip(*data)
+        query_line = np.array(x)
+
+        plt.plot(x,
+                 y,
+                 marker='o',
+                 markersize=10,
+                 color='yellow',
+                 alpha=1,
+                 linewidth=2,
+                 markeredgecolor='k')
+
+        # =======================================================================
+        # Set the aspect ratio to be equal
+        # ax.set_aspect('equal')
+
+        ax.set_xlim(-0.8, 1.2)
+        ax.set_ylim(-0.5, len(X_test_trans.columns) + 0.5)
+
+        # Remove x and y ticks
+        ax.set_xticks([])
+        ax.set_yticks([])
+        plt.title(t_name)
+
+        # =======================================================================
+        # calculating distance
+        if weighted:
+
+            # normalizing importance values
+            min_val = min(imp_norm)
+            max_val = max(imp_norm)
+
+            weights = [(x - min_val) / (max_val - min_val) for x in imp_norm]
+
+            dist = np.sqrt(np.sum(weights * (median_line - query_line)**2))
+        else:
+            dist = np.linalg.norm(median_line - query_line)
+        print(f'Distance from median line: {dist}')
+
+        model_num += 1
+
+        plt.show()
