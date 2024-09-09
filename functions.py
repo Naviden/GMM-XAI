@@ -863,7 +863,7 @@ def new_exp_by_class(
         test_data,
         X_test_orig,
         X_test_trans,
-        y_test,
+        # y_test,
         target_names,
         models,
         class_components,
@@ -946,22 +946,22 @@ def new_exp_by_class(
 
         # using generated data for lines
 
-        temp_data = pd.DataFrame(models[model_num].sample(1_000)[0])
-        temp_data.columns = feature_names
-        temp_data = temp_data[
+        generaed_data = pd.DataFrame(models[model_num].sample(1_000)[0])
+        generaed_data.columns = feature_names
+        generaed_data = generaed_data[
             ordered_columns]  # ordering columns based on their importance
 
-        for i in range(len(temp_data)):
-            data = [(x, y + 0.25) for x, y in zip(temp_data.loc[i, :].values,
+        for i in range(len(generaed_data)):
+            data = [(x, y + 0.25) for x, y in zip(generaed_data.loc[i, :].values,
                                                   range(len(feature_names)))]
             x, y = zip(*data)
 
             plt.plot(x, y, marker='o', markersize=1, color='k',
                      alpha=0.05)  # 'o' is for circle markers at points
-            plt.title("Line Plot of Points")
+            #plt.title("Line Plot of Points")
         # =======================================================================
         # Drawing median lines
-        medians = temp_data.describe().loc['50%'].values
+        medians = generaed_data.describe().loc['50%'].values
         data = [(x, y + 0.25)
                 for x, y in zip(medians, range(len(feature_names)))]
         x, y = zip(*data)
@@ -1024,3 +1024,196 @@ def new_exp_by_class(
         model_num += 1
 
         plt.show()
+
+
+def new_exp(
+        blackbox,
+        test_data,
+        X_test_orig,
+        X_test_trans,
+        target_names,
+        models,
+        class_components,
+        query_index,  # which record you want to use as the query?
+        feature_names,
+        X_test_0,
+        y_test_0,
+        weighted=True):
+
+    # create necessary dataframe
+
+    # getting feature importance
+    forest_importances = get_permutation_importance(blackbox, X_test_0,
+                                                    y_test_0,
+                                                    X_test_trans.columns)
+    imp = forest_importances.values
+    imp_norm = [(x - min(imp)) / (max(imp) - min(imp)) for x in imp]
+
+    #https://rgbcolorpicker.com/0-1
+    data_colors = [(0.22, 0.69, 0.22), (0.416, 0.639, 1)]
+
+    gen_data = []
+
+    model_num = 0
+    line_colors = ['r', 'b']
+    ordered_columns = list(forest_importances.sort_values().index)
+    fig, ax = plt.subplots()
+
+    pass_num = 1
+    # label level
+    med_lines = []
+    vals_std = []
+    gen_data = []
+    for cl, t_name, data_color, line_color in zip(range(len(target_names)),
+                                                  target_names, data_colors,
+                                                  line_colors):
+        # getting explanations
+        results = explain(models[cl], class_components[cl],
+                          len(X_test_trans.columns), True, False)
+
+        # feature level
+        for c, im, f_name in zip(range(len(X_test_trans.columns)), imp_norm,
+                                 ordered_columns):
+            old_order = {k: i for i, k in enumerate(X_test_orig.columns)}
+            temp_c = old_order[f_name]
+
+            # normalized values
+            min_val = results[results['feature'] == temp_c]['lower'][temp_c]
+            max_val = results[results['feature'] == temp_c]['upper'][temp_c]
+
+      
+            # original data
+            min_data = X_test_orig.describe().iloc[[3, 7], :].T.loc[
+                f_name, :]['min']
+            max_data = X_test_orig.describe().iloc[[3, 7], :].T.loc[
+                f_name, :]['max']
+
+            if min_val < 0:
+                min_val = 0
+            if max_val > 1:
+                max_val = 1
+            if pass_num == 1:
+
+                # grey background
+                grey_bg = patches.Rectangle(
+                    (0, c),
+                    1,
+                    0.5,
+                    facecolor='black',
+                    alpha=0.1,
+                )
+                ax.add_patch(grey_bg)
+
+                if im == 0:
+                    im = 0.1
+
+                #=======================================================================
+                # data original labels
+                plt.text(-0.13, c + 0.15, f'{min_data:.1f}', fontsize=9)
+                plt.text(1.02, c + 0.15, f'{max_data:.1f}', fontsize=9)
+                #=======================================================================
+                # feature label
+                feature_name = f_name
+                plt.text(-0.7,
+                         c + 0.15,
+                         feature_name,
+                         weight='bold',
+                         fontsize=9)
+                #=======================================================================
+
+        # Drawing lines
+
+        # using generated data for lines
+        generated_data = pd.DataFrame(models[model_num].sample(1_000)[0])
+        generated_data.columns = feature_names
+        generated_data = generated_data[
+            ordered_columns]  # ordering columns based on their importance
+
+        gen_data.append(generated_data)
+        for i in range(len(generated_data)):
+            data = [(x, y + 0.25) for x, y in zip(
+                generated_data.loc[i, :].values, range(len(feature_names)))]
+            x, y = zip(*data)
+
+            plt.plot(x,
+                     y,
+                     marker='o',
+                     markersize=1,
+                     color=line_color,
+                     alpha=0.05)  # 'o' is for circle markers at points
+            plt.title("Line Plot of Points")
+        #=======================================================================
+        # Drawing median lines
+        medians = generated_data.describe().loc['50%'].values
+        data = [(x, y + 0.25)
+                for x, y in zip(medians, range(len(feature_names)))]
+        x, y = zip(*data)
+        median_line = np.array(x)
+
+        vals_std.append(np.std(x))
+
+        # plot starts from the lowest point!
+        plt.plot(
+            x,
+            y,
+            marker='o',
+            markersize=10,
+            #color=line_color,
+            color='k',
+            alpha=1,
+            markeredgecolor='k')  # 'o' is for circle markers
+
+        plt.scatter(x, y, s=40, color=line_color, alpha=1, zorder=10)
+
+        med_lines.append(x)
+        # min max labels
+        plt.text(-0.13, c + 1., 'Min', fontsize=9, weight='bold')
+        plt.text(1.02, c + 1., 'Max', fontsize=9, weight='bold')
+        #=======================================================================
+        # drawing query line
+        data = [(x, y + 0.25) for x, y in zip(test_data.loc[query_index, :].values,
+                                              range(len(feature_names)))]
+        x, y = zip(*data)
+        query_line = np.array(x)
+
+        plt.plot(x,
+                 y,
+                 marker='o',
+                 markersize=10,
+                 color='yellow',
+                 alpha=1,
+                 linewidth=2,
+                 zorder=11,
+                 markeredgecolor='k')
+
+        #=======================================================================
+        # Set the aspect ratio to be equal
+        #ax.set_aspect('equal')
+
+        ax.set_xlim(-0.8, 1.2)
+        ax.set_ylim(-0.5, len(X_test_trans.columns) + 0.5)
+
+        # Remove x and y ticks
+        ax.set_xticks([])
+        ax.set_yticks([])
+        #plt.title(t_name)
+
+        #=======================================================================
+        # calculating distance
+        if weighted:
+
+            # normalizing importance values
+            min_val = min(imp_norm)
+            max_val = max(imp_norm)
+
+            weights = [(x - min_val) / (max_val - min_val) for x in imp_norm]
+
+            dist = np.sqrt(np.sum(weights * (median_line - query_line)**2))
+        else:
+            dist = np.linalg.norm(median_line - query_line)
+        print(f'Distance from median line: {dist}')
+
+        model_num += 1
+        pass_num += 1
+
+    return gen_data
