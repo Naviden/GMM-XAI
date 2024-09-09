@@ -951,6 +951,10 @@ def new_exp_by_class(
         generaed_data = generaed_data[
             ordered_columns]  # ordering columns based on their importance
 
+        # # temp save
+        # _generaed_data = generaed_data.copy()
+        # _generaed_data.columns = ordered_columns
+        # _generaed_data.to_csv('data_check.csv', index=False)
         for i in range(len(generaed_data)):
             data = [(x, y + 0.25) for x, y in zip(generaed_data.loc[i, :].values,
                                                   range(len(feature_names)))]
@@ -973,7 +977,8 @@ def new_exp_by_class(
                  markersize=10,
                  color='r',
                  alpha=1,
-                 markeredgecolor='k')  # 'o' is for circle markers
+                 markeredgecolor='k',
+                 label=f'{t_name} Class Median')  # 'o' is for circle markers
 
         # min max labels
         plt.text(-0.13, c + 1., 'Min', fontsize=9, weight='bold')
@@ -992,7 +997,8 @@ def new_exp_by_class(
                  color='yellow',
                  alpha=1,
                  linewidth=2,
-                 markeredgecolor='k')
+                 markeredgecolor='k',
+                 label='Query')
 
         # =======================================================================
         # Set the aspect ratio to be equal
@@ -1022,6 +1028,7 @@ def new_exp_by_class(
         print(f'Distance from median line: {dist}')
 
         model_num += 1
+        plt.legend( loc='lower center', ncol=2)
 
         plt.show()
 
@@ -1163,7 +1170,8 @@ def new_exp(
             alpha=1,
             markeredgecolor='k')  # 'o' is for circle markers
 
-        plt.scatter(x, y, s=40, color=line_color, alpha=1, zorder=10)
+        plt.scatter(x, y, s=40, color=line_color, alpha=1, zorder=10,
+            label=f'{t_name} Class Median')
 
         med_lines.append(x)
         # min max labels
@@ -1175,7 +1183,11 @@ def new_exp(
                                               range(len(feature_names)))]
         x, y = zip(*data)
         query_line = np.array(x)
-
+        # to prevnet Query from being repeated in the legend
+        if model_num == 0:
+            label='Query'
+        else:
+            label='_nolegend_'
         plt.plot(x,
                  y,
                  marker='o',
@@ -1184,7 +1196,8 @@ def new_exp(
                  alpha=1,
                  linewidth=2,
                  zorder=11,
-                 markeredgecolor='k')
+                 markeredgecolor='k',
+                 label=label)
 
         #=======================================================================
         # Set the aspect ratio to be equal
@@ -1215,5 +1228,7 @@ def new_exp(
 
         model_num += 1
         pass_num += 1
+
+        plt.legend( loc='lower center', ncol=4)
 
     return gen_data
