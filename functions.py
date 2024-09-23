@@ -322,7 +322,7 @@ def bic_aic_evaluation(data, max_component, random_state=42):
 
 def create_models(data, target_names, class_components):
     """
-    data is the transformed (normalized) of X_test
+    data is the transformed (normalized) of X
     """
     models = []
     for t, n_component in zip(target_names, class_components):
@@ -891,13 +891,13 @@ def new_exp_by_class(
         # for each feature
         for c, im, f_name in zip(range(len(X_test_trans.columns)), imp_norm,
                                  ordered_columns):
-            old_order = {k: i for i, k in enumerate(X_test_orig.columns)}
-            temp_c = old_order[f_name]
+            # old_order = {k: i for i, k in enumerate(X_test_orig.columns)}
+            # temp_c = old_order[f_name]
 
-            # getting lower and upper limits
-            min_val = results[results['feature'] == temp_c]['lower'][temp_c]
-            max_val = results[results['feature'] == temp_c]['upper'][temp_c]
-            # above values are normalized values
+            # # getting lower and upper limits
+            # min_val = results[results['feature'] == temp_c]['lower'][temp_c]
+            # max_val = results[results['feature'] == temp_c]['upper'][temp_c]
+            # # above values are normalized values
 
             # original data
             min_data = X_test_orig.describe().iloc[[3, 7], :].T.loc[
@@ -905,10 +905,10 @@ def new_exp_by_class(
             max_data = X_test_orig.describe().iloc[[3, 7], :].T.loc[
                 f_name, :]['max']
 
-            if min_val < 0:
-                min_val = 0
-            if max_val > 1:
-                max_val = 1
+            # if min_val < 0:
+            #     min_val = 0
+            # if max_val > 1:
+            #     max_val = 1
 
             # =======================================================================
 
