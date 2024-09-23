@@ -13,9 +13,10 @@ from sklearn.inspection import permutation_importance
 import pandas as pd
 from sklearn.cluster import KMeans
 import matplotlib.patches as patches
-from matplotlib.lines import Line2D
+# from matplotlib.lines import Line2D
 from functions import *
 from ucimlrepo import fetch_ucirepo
+import rpy2.robjects as robjects
 
 
 def find_best_mapping(labels1, labels2):
@@ -867,6 +868,7 @@ def new_exp_by_class(
         feature_names,
         X_test_0,
         y_test_0,
+        generation_mode,
         weighted=True,
         gen_num=1000):
 
@@ -881,6 +883,76 @@ def new_exp_by_class(
     model_num = 0
 
     ordered_columns = list(forest_importances.sort_values().index)
+
+
+    if generation_mode == 'R':
+
+        r_code = """
+        # Required libraries
+        library(readr)
+        library(mclust)
+        library(dplyr)
+
+        # Function to generate synthetic data based on GMMs
+        generate_synthetic_data <- function(input_file, output_file, num_samples_per_class) {
+        
+        # Step 1: Read the CSV file
+        data <- read_csv(input_file)
+        
+        # Step 2: Ensure the target column exists and is the last column
+        target_col <- colnames(data)[ncol(data)]
+        if (target_col != "target") {
+            stop("The last column must be 'target'.")
+        }
+        
+        # Step 3: Split the data by target label
+        unique_labels <- unique(data$target)
+        synthetic_data <- data.frame()
+        
+        for (label in unique_labels) {
+            # Subset data by each class label
+            subset_data <- subset(data, target == label, select = -target)
+            
+            # Step 4: Fit a GMM model to the subset data
+            gmm_model <- Mclust(subset_data)
+            
+            # Step 5: Generate synthetic data points using the fitted GMM
+            generated_data <- data.frame()
+            
+            for (k in 1:gmm_model$G) {
+            # For each mixture component, sample points based on the component's mean and covariance
+            num_points <- round(num_samples_per_class * gmm_model$parameters$pro[k])
+            if (num_points > 0) {
+                # Generate multivariate normal data for this component
+                sampled_points <- MASS::mvrnorm(n = num_points, 
+                                                mu = gmm_model$parameters$mean[, k], 
+                                                Sigma = gmm_model$parameters$variance$sigma[, , k])
+                generated_data <- rbind(generated_data, sampled_points)
+            }
+            }
+            
+            # Add the target label back to the synthetic data
+            generated_data <- as.data.frame(generated_data)
+            generated_data$target <- label
+            
+            # Combine synthetic data for this label
+            synthetic_data <- rbind(synthetic_data, generated_data)
+        }
+        
+        # Step 6: Write the synthetic dataset to a new CSV file
+        colnames(synthetic_data) <- c(colnames(subset_data), "target")
+        write_csv(synthetic_data, output_file)
+        
+        return(paste("Synthetic data saved to", output_file))
+        }
+
+        """
+        robjects.r(r_code)
+        r_function = robjects.r['generate_synthetic_data']
+
+        generated_data = r_function("./input_data.csv", "./synthetic_data.csv", gen_num)
+
+   
 
     for cl, t_name in zip(range(len(target_names)), target_names):
         # getting explanations
@@ -943,17 +1015,23 @@ def new_exp_by_class(
 
         # using generated data for lines
 
-        generaed_data = pd.DataFrame(models[model_num].sample(gen_num)[0])
-        generaed_data.columns = feature_names
-        generaed_data = generaed_data[
-            ordered_columns]  # ordering columns based on their importance
+        
+        if generation_mode == 'python':
+            # using generated data for lines
+            generated_data = pd.DataFrame(models[model_num].sample(gen_num)[0])
+        else:
+            generated_data = pd.read_csv('synthetic_data.csv')
+            generated_data = generated_data[generated_data['target'] == t_name].reset_index(drop=True)
+
+        # generated_data.columns = feature_names
+        generated_data = generated_data[ordered_columns]  # ordering columns based on their importance
 
         # # temp save
-        # _generaed_data = generaed_data.copy()
-        # _generaed_data.columns = ordered_columns
-        # _generaed_data.to_csv('data_check.csv', index=False)
-        for i in range(len(generaed_data)):
-            data = [(x, y + 0.25) for x, y in zip(generaed_data.loc[i, :].values,
+        # _generated_data = generated_data.copy()
+        # _generated_data.columns = ordered_columns
+        # _generated_data.to_csv('data_check.csv', index=False)
+        for i in range(len(generated_data)):
+            data = [(x, y + 0.25) for x, y in zip(generated_data.loc[i, :].values,
                                                   range(len(feature_names)))]
             x, y = zip(*data)
 
@@ -962,7 +1040,7 @@ def new_exp_by_class(
             #plt.title("Line Plot of Points")
         # =======================================================================
         # Drawing median lines
-        medians = generaed_data.describe().loc['50%'].values
+        medians = generated_data.describe().loc['50%'].values
         data = [(x, y + 0.25)
                 for x, y in zip(medians, range(len(feature_names)))]
         x, y = zip(*data)
@@ -1042,6 +1120,7 @@ def new_exp(
         feature_names,
         X_test_0,
         y_test_0,
+        generation_mode,
         weighted=True,
         gen_num=1000):
 
@@ -1063,6 +1142,74 @@ def new_exp(
     line_colors = ['r', 'b']
     ordered_columns = list(forest_importances.sort_values().index)
     fig, ax = plt.subplots()
+
+
+    if generation_mode == 'R':
+
+        r_code = """
+        # Required libraries
+        library(readr)
+        library(mclust)
+        library(dplyr)
+
+        # Function to generate synthetic data based on GMMs
+        generate_synthetic_data <- function(input_file, output_file, num_samples_per_class) {
+        
+        # Step 1: Read the CSV file
+        data <- read_csv(input_file)
+        
+        # Step 2: Ensure the target column exists and is the last column
+        target_col <- colnames(data)[ncol(data)]
+        if (target_col != "target") {
+            stop("The last column must be 'target'.")
+        }
+        
+        # Step 3: Split the data by target label
+        unique_labels <- unique(data$target)
+        synthetic_data <- data.frame()
+        
+        for (label in unique_labels) {
+            # Subset data by each class label
+            subset_data <- subset(data, target == label, select = -target)
+            
+            # Step 4: Fit a GMM model to the subset data
+            gmm_model <- Mclust(subset_data)
+            
+            # Step 5: Generate synthetic data points using the fitted GMM
+            generated_data <- data.frame()
+            
+            for (k in 1:gmm_model$G) {
+            # For each mixture component, sample points based on the component's mean and covariance
+            num_points <- round(num_samples_per_class * gmm_model$parameters$pro[k])
+            if (num_points > 0) {
+                # Generate multivariate normal data for this component
+                sampled_points <- MASS::mvrnorm(n = num_points, 
+                                                mu = gmm_model$parameters$mean[, k], 
+                                                Sigma = gmm_model$parameters$variance$sigma[, , k])
+                generated_data <- rbind(generated_data, sampled_points)
+            }
+            }
+            
+            # Add the target label back to the synthetic data
+            generated_data <- as.data.frame(generated_data)
+            generated_data$target <- label
+            
+            # Combine synthetic data for this label
+            synthetic_data <- rbind(synthetic_data, generated_data)
+        }
+        
+        # Step 6: Write the synthetic dataset to a new CSV file
+        colnames(synthetic_data) <- c(colnames(subset_data), "target")
+        write_csv(synthetic_data, output_file)
+        
+        return(paste("Synthetic data saved to", output_file))
+        }
+
+        """
+        robjects.r(r_code)
+        r_function = robjects.r['generate_synthetic_data']
+
+        generated_data = r_function("./input_data.csv", "./synthetic_data.csv", gen_num)
 
     pass_num = 1
     # label level
@@ -1127,10 +1274,14 @@ def new_exp(
                 #=======================================================================
 
         # Drawing lines
-
-        # using generated data for lines
-        generated_data = pd.DataFrame(models[model_num].sample(gen_num)[0])
-        generated_data.columns = feature_names
+        if generation_mode == 'python':
+            # using generated data for lines
+            generated_data = pd.DataFrame(models[model_num].sample(gen_num)[0])
+            
+        else:
+            generated_data = pd.read_csv('synthetic_data.csv')
+            generated_data = generated_data[generated_data['target'] == t_name].reset_index(drop=True)
+        # generated_data.columns = feature_names
         generated_data = generated_data[
             ordered_columns]  # ordering columns based on their importance
 
@@ -1230,3 +1381,5 @@ def new_exp(
         plt.legend( loc='lower center', ncol=4)
 
     return gen_data
+
+
