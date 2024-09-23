@@ -883,8 +883,8 @@ def new_exp_by_class(
 
     for cl, t_name in zip(range(len(target_names)), target_names):
         # getting explanations
-        results = explain(models[cl], class_components[cl],
-                          len(X_test_trans.columns), True, False)
+        # results = explain(models[cl], class_components[cl],
+        #                   len(X_test_trans.columns), True, False)
 
         fig, ax = plt.subplots()
 
