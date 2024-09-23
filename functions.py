@@ -867,7 +867,8 @@ def new_exp_by_class(
         feature_names,
         X_test_0,
         y_test_0,
-        weighted=True):
+        weighted=True,
+        gen_num=1000):
 
     # getting feature importance
     forest_importances = get_permutation_importance(blackbox, X_test_0,
@@ -942,7 +943,7 @@ def new_exp_by_class(
 
         # using generated data for lines
 
-        generaed_data = pd.DataFrame(models[model_num].sample(1_000)[0])
+        generaed_data = pd.DataFrame(models[model_num].sample(gen_num)[0])
         generaed_data.columns = feature_names
         generaed_data = generaed_data[
             ordered_columns]  # ordering columns based on their importance
@@ -1041,7 +1042,8 @@ def new_exp(
         feature_names,
         X_test_0,
         y_test_0,
-        weighted=True):
+        weighted=True,
+        gen_num=1000):
 
     # create necessary dataframe
 
@@ -1071,18 +1073,18 @@ def new_exp(
                                                   target_names, data_colors,
                                                   line_colors):
         # getting explanations
-        results = explain(models[cl], class_components[cl],
-                          len(X_test_trans.columns), True, False)
+        # results = explain(models[cl], class_components[cl],
+        #                   len(X_test_trans.columns), True, False)
 
         # feature level
         for c, im, f_name in zip(range(len(X_test_trans.columns)), imp_norm,
                                  ordered_columns):
-            old_order = {k: i for i, k in enumerate(X_test_orig.columns)}
-            temp_c = old_order[f_name]
+            # old_order = {k: i for i, k in enumerate(X_test_orig.columns)}
+            # temp_c = old_order[f_name]
 
             # normalized values
-            min_val = results[results['feature'] == temp_c]['lower'][temp_c]
-            max_val = results[results['feature'] == temp_c]['upper'][temp_c]
+            # min_val = results[results['feature'] == temp_c]['lower'][temp_c]
+            # max_val = results[results['feature'] == temp_c]['upper'][temp_c]
 
       
             # original data
@@ -1091,10 +1093,10 @@ def new_exp(
             max_data = X_test_orig.describe().iloc[[3, 7], :].T.loc[
                 f_name, :]['max']
 
-            if min_val < 0:
-                min_val = 0
-            if max_val > 1:
-                max_val = 1
+            # if min_val < 0:
+            #     min_val = 0
+            # if max_val > 1:
+            #     max_val = 1
             if pass_num == 1:
 
                 # grey background
@@ -1127,7 +1129,7 @@ def new_exp(
         # Drawing lines
 
         # using generated data for lines
-        generated_data = pd.DataFrame(models[model_num].sample(1_000)[0])
+        generated_data = pd.DataFrame(models[model_num].sample(gen_num)[0])
         generated_data.columns = feature_names
         generated_data = generated_data[
             ordered_columns]  # ordering columns based on their importance
