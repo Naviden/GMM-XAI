@@ -271,16 +271,22 @@ def get_permutation_importance(blackbox, X_test, y_test, feature_names,  random_
 
 
 def plot_importances(blackbox, X_test, y_test, feature_names, random_state=42):
-
+    # Get the feature importances
     forest_importances = get_permutation_importance(
         blackbox, X_test, y_test, feature_names, random_state=random_state)
+    
+    # Take the absolute values and sort them in descending order
+    sorted_importances = forest_importances.abs().sort_values(ascending=False)
+    
     fig, ax = plt.subplots()
-    forest_importances.plot.bar( ax=ax)
+    sorted_importances.plot.bar(ax=ax)
+    
     ax.set_title("Feature importances using permutation on full model")
-    ax.set_ylabel("Mean accuracy decrease")
+    ax.set_ylabel("Mean accuracy decrease (absolute values)")
+    
     min_lim, max_lim = plt.xlim()
-
-    plt.hlines(0, min_lim, max_lim, colors ='k')
+    plt.hlines(0, min_lim, max_lim, colors='k')
+    
     fig.tight_layout()
     plt.show()
 
