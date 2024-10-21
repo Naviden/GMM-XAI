@@ -1389,3 +1389,101 @@ def new_exp(
     return gen_data
 
 
+
+def col_2_str(data, col_list: list):
+    """
+    Returns a copy of the given dataframe in which chosen
+    columns are turned to categorial values
+    """
+    for col in cols:
+        data[col] = data[col].astype(str)
+    return data
+
+
+
+def encode_dataset(data, encoder='rankhot'):
+    """
+    Returns a copy of the given datafarame in which categorical columns
+    are encoded using RankHot encoder
+    """
+    import category_encoders as ce
+    
+    valid_encoders = {'rankhot': RankHotEncoder()}
+    assert encoder in ['rankhot'], f'Encoder should be in {valid_encoders}'
+    
+    
+    encoder_object = valid_encoders[encoder]
+    data = encoder_object.fit_transform(data)
+    
+    return data
+
+
+def train_classifier(classifier_name,
+                     X,
+                     y,
+                     target_name,
+                     random_state=42,
+                     **classifier_params):
+    """
+    Trains the given classifier, passed as a string, on the provided data.
+
+    Parameters:
+    - classifier_name: A string representing the scikit-learn classifier class name.
+    - X: The feature matrix.
+    - y: The target variable.
+    - target_name: The column name of the target variable.
+    - random_state: The random seed for reproducibility.
+    - classifier_params: Additional keyword arguments for classifier initialization.
+
+    Returns:
+    - classifier: The trained classifier.
+    - X_train, X_test, y_train, y_test: The split training and testing sets.
+    - feature_names: The names of the features (columns of X).
+    - target_names: The unique target names.
+    """
+
+    from sklearn.model_selection import train_test_split
+    from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier, AdaBoostClassifier
+    from sklearn.svm import SVC
+    from sklearn.linear_model import LogisticRegression, RidgeClassifier
+    from sklearn.neighbors import KNeighborsClassifier
+    from sklearn.tree import DecisionTreeClassifier
+    from sklearn.naive_bayes import GaussianNB
+    from sklearn.neural_network import MLPClassifier
+
+    # Dictionary of available classifiers
+    available_classifiers = {
+        'RandomForestClassifier': RandomForestClassifier,
+        'GradientBoostingClassifier': GradientBoostingClassifier,
+        'AdaBoostClassifier': AdaBoostClassifier,
+        'SVC': SVC,
+        'LogisticRegression': LogisticRegression,
+        'RidgeClassifier': RidgeClassifier,
+        'KNeighborsClassifier': KNeighborsClassifier,
+        'DecisionTreeClassifier': DecisionTreeClassifier,
+        'GaussianNB': GaussianNB,
+        'MLPClassifier': MLPClassifier
+    }
+
+    # Check if the classifier name is valid
+    if classifier_name not in available_classifiers:
+        raise ValueError(
+            f"Classifier '{classifier_name}' is not available. Choose from {list(available_classifiers.keys())}"
+        )
+
+    # Instantiate the classifier dynamically
+    classifier = available_classifiers[classifier_name](
+        random_state=random_state, **classifier_params)
+
+    # Split the data
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y, stratify=y, random_state=random_state)
+
+    # Train the classifier
+    classifier.fit(X_train, y_train)
+
+    # Get feature names and target names
+    feature_names = X.columns if hasattr(X, 'columns') else None
+    target_names = y[target_name].astype(str).unique().tolist()
+
+    return classifier, X_train, X_test, y_train, y_test, feature_names, target_names
