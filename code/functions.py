@@ -14,9 +14,13 @@ import pandas as pd
 from sklearn.cluster import KMeans
 import matplotlib.patches as patches
 # from matplotlib.lines import Line2D
-from functions import *
+# from functions import *
 from ucimlrepo import fetch_ucirepo
 import rpy2.robjects as robjects
+import warnings
+
+warnings.filterwarnings("ignore", category=DeprecationWarning)
+
 
 
 def find_best_mapping(labels1, labels2):
@@ -1395,10 +1399,9 @@ def col_2_str(data, col_list: list):
     Returns a copy of the given dataframe in which chosen
     columns are turned to categorial values
     """
-    for col in cols:
+    for col in col_list:
         data[col] = data[col].astype(str)
     return data
-
 
 
 def encode_dataset(data, encoder='rankhot'):
@@ -1408,7 +1411,7 @@ def encode_dataset(data, encoder='rankhot'):
     """
     import category_encoders as ce
     
-    valid_encoders = {'rankhot': RankHotEncoder()}
+    valid_encoders = {'rankhot': ce.RankHotEncoder()}
     assert encoder in ['rankhot'], f'Encoder should be in {valid_encoders}'
     
     
@@ -1487,3 +1490,16 @@ def train_classifier(classifier_name,
     target_names = y[target_name].astype(str).unique().tolist()
 
     return classifier, X_train, X_test, y_train, y_test, feature_names, target_names
+
+
+def save_dataframe(X: pd.DataFrame, y: pd.DataFrame, name: str):
+    """
+    Saves two DataFrames, X and y, as CSV files. 
+    X is saved as 'name_X.csv' and y is saved as 'y_name.csv'.
+    
+    :param X: DataFrame to be saved as 'name_X.csv'
+    :param y: DataFrame to be saved as 'y_name.csv'
+    :param name: The base name used for the file names.
+    """
+    X.to_csv(f'../data/{name}_X.csv', index=False)
+    y.to_csv(f'../data/{name}_y.csv', index=False)

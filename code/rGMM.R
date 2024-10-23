@@ -102,7 +102,7 @@ rGMM <- function(GMM, B){
 sample_1 <- rGMM(models_Fit_1, B=5000)
 sample_2 <- rGMM(models_Fit_2, B=5000)
 
-plot(sample_1, pch=20)
-points(sample_2, pch=20, col=2)
+# plot(sample_1, pch=20)
+# points(sample_2, pch=20, col=2)
 
 
