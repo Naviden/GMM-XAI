@@ -877,7 +877,26 @@ def new_exp_by_class(
         y_test_0,
         weighted=True,
         gen_num=1000):
+    
+    import rpy2.robjects.packages as rpackages
 
+    # List of required R packages
+    required_packages = ['mvtnorm', 'readr', 'mclust', 'dplyr']
+
+    # Function to check and install missing packages
+    def install_missing_packages(packages):
+        utils = rpackages.importr('utils')
+        utils.chooseCRANmirror(ind=1)  # Select a CRAN mirror
+        for package in packages:
+            if not rpackages.isinstalled(package):
+                print(f"Installing {package}...")
+                utils.install_packages(package)
+            else:
+                # print(f"{package} is already installed.")
+                pass
+
+    # Install missing packages
+    install_missing_packages(required_packages)
     # getting feature importance
     forest_importances = get_permutation_importance(blackbox, X_test_0,
                                                     y_test_0,
@@ -894,62 +913,133 @@ def new_exp_by_class(
 
     r_code = """
     # Required libraries
-    library(readr)
-    library(mclust)
-    library(dplyr)
+library(readr)
+library(mclust)
+library(dplyr)
 
-    # Function to generate synthetic data based on GMMs
-    generate_synthetic_data <- function(input_file, output_file, num_samples_per_class) {
+suppressMessages({
+  library(readr)
+  library(mclust)
+  library(dplyr)
+})
+
+
+# Function to generate synthetic data based on GMMs
+generate_synthetic_data <- function(input_file, output_file, num_samples_per_class, K_max=10) {
+  
+suppressWarnings({
+
+  # Step 1: Read the CSV file
+  data <- read_csv(input_file)
+  
+  # Step 2: Ensure the target column exists and is the last column
+  target_col <- colnames(data)[ncol(data)]
+  if (target_col != "target") {
+    stop("The last column must be 'target'.")
+  }
+  
+  # Step 3: Split the data by target label
+  unique_labels <- unique(data$target)
+  synthetic_data <- data.frame()
+  
+  number_labels <- length(unique_labels)
+  
+  K_index <- 1:K_max
+  mod_names <- mclust.options("emModelNames")
+  
+  BICs <- vector(mode = "list", length = number_labels)
+  GMM_Fit <- vector(mode = "list", length = number_labels)
+  clust <- vector(mode = "list", length = number_labels)
+  mod_l <- vector(mode = "list", length = number_labels)
+  
+  # Creating the vector containing the number of mixture components
+  # for each label.
+  K_l <- numeric(number_labels)
+  
+  for (l in 1:number_labels) {
     
-    # Step 1: Read the CSV file
-    data <- read_csv(input_file)
+    BICs[[l]] <- data.frame(expand.grid(K_index, mod_names), BIC=NA)
+    colnames(BICs[[l]]) <- c("K", "Model", "BIC")
+    label <- unique_labels[l]
     
-    # Step 2: Ensure the target column exists and is the last column
-    target_col <- colnames(data)[ncol(data)]
-    if (target_col != "target") {
-        stop("The last column must be 'target'.")
-    }
     
-    # Step 3: Split the data by target label
-    unique_labels <- unique(data$target)
-    synthetic_data <- data.frame()
+    # Subset data by each class label
+    subset_data <- subset(data, target == label, select = -target)
     
-    for (label in unique_labels) {
-        # Subset data by each class label
-        subset_data <- subset(data, target == label, select = -target)
+    
+    
+    tt <- 0
+    for(VSO in 1:length(mod_names)){
+      for(K in K_index){
+        tt <- tt+1
         
         # Step 4: Fit a GMM model to the subset data
-        gmm_model <- Mclust(subset_data)
+        models_Fit_l <- 
+          Mclust(subset_data, G = K, modelNames=mod_names[VSO], verbose=F)
         
-        # Step 5: Generate synthetic data points using the fitted GMM
-        generated_data <- data.frame()
-        
-        for (k in 1:gmm_model$G) {
-        # For each mixture component, sample points based on the component's mean and covariance
-        num_points <- round(num_samples_per_class * gmm_model$parameters$pro[k])
-        if (num_points > 0) {
-            # Generate multivariate normal data for this component
-            sampled_points <- MASS::mvrnorm(n = num_points, 
-                                            mu = gmm_model$parameters$mean[, k], 
-                                            Sigma = gmm_model$parameters$variance$sigma[, , k])
-            generated_data <- rbind(generated_data, sampled_points)
-        }
-        }
-        
-        # Add the target label back to the synthetic data
-        generated_data <- as.data.frame(generated_data)
-        generated_data$target <- label
-        
-        # Combine synthetic data for this label
-        synthetic_data <- rbind(synthetic_data, generated_data)
+        if(is.null(models_Fit_l)) break
+        BICs[[l]]$BIC[tt] <- BIC(models_Fit_l)
+      }
     }
     
-    # Step 6: Write the synthetic dataset to a new CSV file
-    colnames(synthetic_data) <- c(colnames(subset_data), "target")
-    write_csv(synthetic_data, output_file)
+    #Selecting the pair model+K minimizing the BIC criterion. 
     
-    return(paste("Synthetic data saved to", output_file))
+    K_l[l] <- first(BICs[[l]][which(BICs[[l]]$BIC == min(BICs[[l]]$BIC, na.rm = T)),"K"])
+    
+    mod_l[l] <- 
+      as.character(first(BICs[[l]][which(BICs[[l]]$BIC == min(BICs[[l]]$BIC, na.rm = T)),"Model"]))
+
+    GMM_Fit[[l]] <- Mclust(subset_data, G = K_l[l], 
+                           modelNames=mod_l[[l]], verbose=F)
+    
+    # Model-based clustering:
+    clust[[l]] <-
+      summary( GMM_Fit[[l]])$classification
+  }
+  
+  
+  
+  # Step 5: Generate synthetic data points using the fitted GMM
+  for(l in 1:number_labels){
+    label <- unique_labels[l]
+    generated_data <- data.frame()
+    
+    summ <- summary(GMM_Fit[[l]])
+    K <- GMM_Fit[[l]]$G
+    
+    GMM_mean <- summ$mean
+    GMM_var <- summ$variance
+    
+    p <- summ$pro
+    
+    num_points <- round(num_samples_per_class * p)
+    
+    for(k in 1:K){
+      sampled_points <- mvtnorm::rmvnorm(num_points[k], 
+                                  mean=GMM_mean[,k],
+                                  sigma=GMM_var[,,k])
+      
+      generated_data <- rbind(generated_data, sampled_points)
     }
+  
+    
+    # Add the target label back to the synthetic data
+    generated_data <- as.data.frame(generated_data)
+    generated_data$target <- label
+    
+    # Combine synthetic data for this label
+    synthetic_data <- rbind(synthetic_data, generated_data)
+  }
+  
+  # Step 6: Write the synthetic dataset to a new CSV file
+  colnames(synthetic_data) <- c(colnames(subset_data), "target")
+  write_csv(synthetic_data, output_file)
+  
+  return(paste("Synthetic data saved to", output_file))
+
+  })
+}
+
 
     """
     robjects.r(r_code)
@@ -1122,6 +1212,26 @@ def new_exp(
         y_test_0,
         weighted=True,
         gen_num=1000):
+    
+    import rpy2.robjects.packages as rpackages
+
+    # List of required R packages
+    required_packages = ['mvtnorm', 'readr', 'mclust', 'dplyr']
+
+    # Function to check and install missing packages
+    def install_missing_packages(packages):
+        utils = rpackages.importr('utils')
+        utils.chooseCRANmirror(ind=1)  # Select a CRAN mirror
+        for package in packages:
+            if not rpackages.isinstalled(package):
+                print(f"Installing {package}...")
+                utils.install_packages(package)
+            else:
+                # print(f"{package} is already installed.")
+                pass
+
+    # Install missing packages
+    install_missing_packages(required_packages)
 
     # create necessary dataframe
 
@@ -1144,65 +1254,134 @@ def new_exp(
 
 
 
-    r_code = """
+    r_code =  """
     # Required libraries
-    library(readr)
-    library(mclust)
-    library(dplyr)
+library(readr)
+library(mclust)
+library(dplyr)
 
-    # Function to generate synthetic data based on GMMs
-    generate_synthetic_data <- function(input_file, output_file, num_samples_per_class) {
+suppressMessages({
+  library(readr)
+  library(mclust)
+  library(dplyr)
+})
+
+
+# Function to generate synthetic data based on GMMs
+generate_synthetic_data <- function(input_file, output_file, num_samples_per_class, K_max=10) {
+  
+suppressWarnings({
+
+  # Step 1: Read the CSV file
+  data <- read_csv(input_file)
+  
+  # Step 2: Ensure the target column exists and is the last column
+  target_col <- colnames(data)[ncol(data)]
+  if (target_col != "target") {
+    stop("The last column must be 'target'.")
+  }
+  
+  # Step 3: Split the data by target label
+  unique_labels <- unique(data$target)
+  synthetic_data <- data.frame()
+  
+  number_labels <- length(unique_labels)
+  
+  K_index <- 1:K_max
+  mod_names <- mclust.options("emModelNames")
+  
+  BICs <- vector(mode = "list", length = number_labels)
+  GMM_Fit <- vector(mode = "list", length = number_labels)
+  clust <- vector(mode = "list", length = number_labels)
+  mod_l <- vector(mode = "list", length = number_labels)
+  
+  # Creating the vector containing the number of mixture components
+  # for each label.
+  K_l <- numeric(number_labels)
+  
+  for (l in 1:number_labels) {
     
-    # Step 1: Read the CSV file
-    data <- read_csv(input_file)
+    BICs[[l]] <- data.frame(expand.grid(K_index, mod_names), BIC=NA)
+    colnames(BICs[[l]]) <- c("K", "Model", "BIC")
+    label <- unique_labels[l]
     
-    # Step 2: Ensure the target column exists and is the last column
-    target_col <- colnames(data)[ncol(data)]
-    if (target_col != "target") {
-        stop("The last column must be 'target'.")
-    }
     
-    # Step 3: Split the data by target label
-    unique_labels <- unique(data$target)
-    synthetic_data <- data.frame()
+    # Subset data by each class label
+    subset_data <- subset(data, target == label, select = -target)
     
-    for (label in unique_labels) {
-        # Subset data by each class label
-        subset_data <- subset(data, target == label, select = -target)
+    
+    
+    tt <- 0
+    for(VSO in 1:length(mod_names)){
+      for(K in K_index){
+        tt <- tt+1
         
         # Step 4: Fit a GMM model to the subset data
-        gmm_model <- Mclust(subset_data)
+        models_Fit_l <- 
+          Mclust(subset_data, G = K, modelNames=mod_names[VSO], verbose=F)
         
-        # Step 5: Generate synthetic data points using the fitted GMM
-        generated_data <- data.frame()
-        
-        for (k in 1:gmm_model$G) {
-        # For each mixture component, sample points based on the component's mean and covariance
-        num_points <- round(num_samples_per_class * gmm_model$parameters$pro[k])
-        if (num_points > 0) {
-            # Generate multivariate normal data for this component
-            sampled_points <- MASS::mvrnorm(n = num_points, 
-                                            mu = gmm_model$parameters$mean[, k], 
-                                            Sigma = gmm_model$parameters$variance$sigma[, , k])
-            generated_data <- rbind(generated_data, sampled_points)
-        }
-        }
-        
-        # Add the target label back to the synthetic data
-        generated_data <- as.data.frame(generated_data)
-        generated_data$target <- label
-        
-        # Combine synthetic data for this label
-        synthetic_data <- rbind(synthetic_data, generated_data)
+        if(is.null(models_Fit_l)) break
+        BICs[[l]]$BIC[tt] <- BIC(models_Fit_l)
+      }
     }
     
-    # Step 6: Write the synthetic dataset to a new CSV file
-    colnames(synthetic_data) <- c(colnames(subset_data), "target")
-    write_csv(synthetic_data, output_file)
+    #Selecting the pair model+K minimizing the BIC criterion. 
     
-    return(paste("Synthetic data saved to", output_file))
-    }
+    K_l[l] <- first(BICs[[l]][which(BICs[[l]]$BIC == min(BICs[[l]]$BIC, na.rm = T)),"K"])
+    
+    mod_l[l] <- 
+      as.character(first(BICs[[l]][which(BICs[[l]]$BIC == min(BICs[[l]]$BIC, na.rm = T)),"Model"]))
 
+    GMM_Fit[[l]] <- Mclust(subset_data, G = K_l[l], 
+                           modelNames=mod_l[[l]], verbose=F)
+    
+    # Model-based clustering:
+    clust[[l]] <-
+      summary( GMM_Fit[[l]])$classification
+  }
+  
+  
+  
+  # Step 5: Generate synthetic data points using the fitted GMM
+  for(l in 1:number_labels){
+    label <- unique_labels[l]
+    generated_data <- data.frame()
+    
+    summ <- summary(GMM_Fit[[l]])
+    K <- GMM_Fit[[l]]$G
+    
+    GMM_mean <- summ$mean
+    GMM_var <- summ$variance
+    
+    p <- summ$pro
+    
+    num_points <- round(num_samples_per_class * p)
+    
+    for(k in 1:K){
+      sampled_points <- mvtnorm::rmvnorm(num_points[k], 
+                                  mean=GMM_mean[,k],
+                                  sigma=GMM_var[,,k])
+      
+      generated_data <- rbind(generated_data, sampled_points)
+    }
+  
+    
+    # Add the target label back to the synthetic data
+    generated_data <- as.data.frame(generated_data)
+    generated_data$target <- label
+    
+    # Combine synthetic data for this label
+    synthetic_data <- rbind(synthetic_data, generated_data)
+  }
+  
+  # Step 6: Write the synthetic dataset to a new CSV file
+  colnames(synthetic_data) <- c(colnames(subset_data), "target")
+  write_csv(synthetic_data, output_file)
+  
+  return(paste("Synthetic data saved to", output_file))
+
+  })
+}
     """
     robjects.r(r_code)
     r_function = robjects.r['generate_synthetic_data']
