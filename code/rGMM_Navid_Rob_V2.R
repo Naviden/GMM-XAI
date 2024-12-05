@@ -114,6 +114,3 @@ generate_synthetic_data <- function(input_file, output_file, num_samples_per_cla
   
   return(paste("Synthetic data saved to", output_file))
 }
-# # Example usage:
-# generate_synthetic_data("./input_data.csv", "./synthetic_data.csv", 100)
-generate_synthetic_data("./Prova2.csv", "./synthetic_data.csv", 100)

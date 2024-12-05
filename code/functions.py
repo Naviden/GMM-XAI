@@ -876,7 +876,8 @@ def new_exp_by_class(
         X_test_0,
         y_test_0,
         weighted=True,
-        gen_num=1000):
+        gen_num=1000,
+        save_fig=True):
     
     import rpy2.robjects.packages as rpackages
 
@@ -1045,7 +1046,7 @@ suppressWarnings({
     robjects.r(r_code)
     r_function = robjects.r['generate_synthetic_data']
 
-    generated_data = r_function("./input_data.csv", "./synthetic_data.csv", gen_num) # the returned object is not used
+    generated_data = r_function("../artifacts/input_data.csv", "../artifacts/synthetic_data.csv", gen_num) # the returned object is not used
 
    
 
@@ -1112,7 +1113,7 @@ suppressWarnings({
 
         
  
-        generated_data = pd.read_csv('synthetic_data.csv')
+        generated_data = pd.read_csv('../artifacts/synthetic_data.csv')
         generated_data = generated_data[generated_data['target'] == t_name].reset_index(drop=True)
 
         # generated_data.columns = feature_names
@@ -1197,7 +1198,10 @@ suppressWarnings({
         model_num += 1
         plt.legend( loc='lower center', ncol=2)
 
-        plt.show()
+        if save_fig:
+            plt.savefig('new_explanation_by_class.png', dpi=300)
+        else:
+            plt.show()
 
 
 def new_exp(
@@ -1211,7 +1215,8 @@ def new_exp(
         X_test_0,
         y_test_0,
         weighted=True,
-        gen_num=1000):
+        gen_num=1000,
+        save_fig=True):
     
     import rpy2.robjects.packages as rpackages
 
@@ -1386,7 +1391,7 @@ suppressWarnings({
     robjects.r(r_code)
     r_function = robjects.r['generate_synthetic_data']
 
-    generated_data = r_function("./input_data.csv", "./synthetic_data.csv", gen_num)
+    generated_data = r_function("../artifacts/input_data.csv", "../artifacts/synthetic_data.csv", gen_num)
 
     pass_num = 1
     # label level
@@ -1397,8 +1402,7 @@ suppressWarnings({
                                                   target_names, data_colors,
                                                   line_colors):
         # getting explanations
-        # results = explain(models[cl], class_components[cl],
-        #                   len(X_test_trans.columns), True, False)
+
 
         # feature level
         for c, im, f_name in zip(range(len(X_test_trans.columns)), imp_norm,
@@ -1417,10 +1421,7 @@ suppressWarnings({
             max_data = X_test_orig.describe().iloc[[3, 7], :].T.loc[
                 f_name, :]['max']
 
-            # if min_val < 0:
-            #     min_val = 0
-            # if max_val > 1:
-            #     max_val = 1
+            
             if pass_num == 1:
 
                 # grey background
@@ -1452,7 +1453,7 @@ suppressWarnings({
 
         # Drawing lines
 
-        generated_data = pd.read_csv('synthetic_data.csv')
+        generated_data = pd.read_csv('../artifacts/synthetic_data.csv')
         generated_data = generated_data[generated_data['target'] == t_name].reset_index(drop=True)
         # generated_data.columns = feature_names
         generated_data = generated_data[
@@ -1552,8 +1553,13 @@ suppressWarnings({
         pass_num += 1
 
         plt.legend( loc='lower center', ncol=4)
+        if save_fig:
+            plt.savefig('new_explanation.png', dpi=300)
+        else:
+            plt.show()
 
-    return gen_data
+
+    
 
 
 
