@@ -16,14 +16,16 @@ random_state = 42
 should_be_cats = []
 classifier_name = 'RandomForestClassifier'
 query_index= 4
+data_name = 'toy'
 
 
-# GET X and y
-rice_cammeo_and_osmancik = fetch_ucirepo(id=545) 
-  
+
+
 # data (as pandas dataframes) 
-X = rice_cammeo_and_osmancik.data.features 
-y = rice_cammeo_and_osmancik.data.targets 
+X = pd.read_csv('../toy_X_encoded.csv', sep=',')
+y = pd.read_csv('../data/toy_y.csv', sep=';')
+print(X.info())
+
 
 target_name = y.columns[0]
 
@@ -36,7 +38,7 @@ check_data_format(X, y)
 # Managing columns that should be categorical but currently are numerical
 X = col_2_str(X, should_be_cats)
 
-X = encode_dataset(X)
+X = encode_dataset(X, encoder='onehot')
 
 
 model, X_train, X_test, y_train, y_test, feature_names, target_names = train_classifier(
@@ -57,12 +59,12 @@ X_trans = pd.DataFrame(scaler.fit_transform(X), columns=X.columns)
 
 temp = X_trans.copy()
 temp['target'] = y
-temp.to_csv('../artifacts/input_data.csv', index=False)
+temp.to_csv(f'../artifacts/{data_name}_input_data.csv', index=False)
 
 pred = model.predict(X_orig)
 X_trans_2 = X_trans.copy()
 X_trans_2['pred'] = pred
-X_trans_2['true_class'] = y['Class'].values
+X_trans_2['true_class'] = y['target'].values
 
 
 # adding predict proba for each class
@@ -82,7 +84,8 @@ gen_data = functions.new_exp_by_class(model,
                           feature_names=feature_names,
                           X_test_0=X_test,
                           y_test_0=y_test,
-                          weighted=True)
+                          weighted=True,
+                          data_name=data_name)
 
 
 gen_data = functions.new_exp(model,
@@ -94,7 +97,8 @@ gen_data = functions.new_exp(model,
                           feature_names=feature_names,
                           X_test_0=X_test,
                           y_test_0=y_test,
-                          weighted=True)
+                          weighted=True,
+                          data_name=data_name)
 
 
 
