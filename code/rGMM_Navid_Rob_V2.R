@@ -2,13 +2,21 @@
 library(readr)
 library(mclust)
 library(dplyr)
+library(caret)
+
 
 # Function to generate synthetic data based on GMMs
 generate_synthetic_data <- function(input_file, output_file, num_samples_per_class, K_max=10) {
+
+
+
+
+
   
   # Step 1: Read the CSV file
   data <- read_csv(input_file)
   
+
   # Step 2: Ensure the target column exists and is the last column
   target_col <- colnames(data)[ncol(data)]
   if (target_col != "target") {
@@ -52,7 +60,7 @@ generate_synthetic_data <- function(input_file, output_file, num_samples_per_cla
         
         # Step 4: Fit a GMM model to the subset data
         models_Fit_l <- 
-          Mclust(subset_data, G = K, modelNames=mod_names[VSO], verbose=F)
+          Mclust(subset_data, G = K, modelNames=mod_names[VSO], verbose=T)
         
         if(is.null(models_Fit_l)) break
         BICs[[l]]$BIC[tt] <- BIC(models_Fit_l)

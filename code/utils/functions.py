@@ -15,8 +15,7 @@ from sklearn.cluster import KMeans
 import matplotlib.patches as patches
 # from matplotlib.lines import Line2D
 # from functions import *
-from ucimlrepo import fetch_ucirepo
-import rpy2.robjects as robjects
+# from ucimlrepo import fetch_ucirepo
 import warnings
 
 warnings.filterwarnings("ignore", category=DeprecationWarning)
@@ -633,6 +632,23 @@ def joint_explanation_plot(selected_features,
     plt.show()
 
 
+
+
+
+# _ = r_function(f"../artifacts/{data_name}_input_data.csv", f"../artifacts/{data_name}_synthetic_data.csv", gen_num) # the returned object is not used
+
+
+def new_R_runner(R_script, data_name, gen_num):
+    import subprocess
+    inp_data = f"../artifacts/{data_name}_input_data.csv"
+    out_data = f"../artifacts/{data_name}_synthetic_data.csv"
+
+    # we should convert int to str, otherwise subprocess can't handle it
+    gen_num = str(gen_num)
+    # Run the R script with the parameter
+    temp = subprocess.run(["Rscript", R_script, inp_data, out_data, gen_num ], capture_output=True, text=True)
+    return temp
+
 def density_plots(selected_features,
                   X_test_orig,
                   test,
@@ -880,25 +896,25 @@ def new_exp_by_class(
         gen_num=1000,
         save_fig=True):
     
-    import rpy2.robjects.packages as rpackages
+    # import rpy2.robjects.packages as rpackages
 
-    # List of required R packages
-    required_packages = ['mvtnorm', 'readr', 'mclust', 'dplyr']
+    # # List of required R packages
+    # required_packages = ['mvtnorm', 'readr', 'mclust', 'dplyr']
 
-    # Function to check and install missing packages
-    def install_missing_packages(packages):
-        utils = rpackages.importr('utils')
-        utils.chooseCRANmirror(ind=1)  # Select a CRAN mirror
-        for package in packages:
-            if not rpackages.isinstalled(package):
-                print(f"Installing {package}...")
-                utils.install_packages(package)
-            else:
-                # print(f"{package} is already installed.")
-                pass
+    # # Function to check and install missing packages
+    # def install_missing_packages(packages):
+    #     utils = rpackages.importr('utils')
+    #     utils.chooseCRANmirror(ind=1)  # Select a CRAN mirror
+    #     for package in packages:
+    #         if not rpackages.isinstalled(package):
+    #             print(f"Installing {package}...")
+    #             utils.install_packages(package)
+    #         else:
+    #             # print(f"{package} is already installed.")
+    #             pass
 
-    # Install missing packages
-    install_missing_packages(required_packages)
+    # # Install missing packages
+    # install_missing_packages(required_packages)
     # getting feature importance
     forest_importances = get_permutation_importance(blackbox, X_test_0,
                                                     y_test_0,
@@ -910,18 +926,23 @@ def new_exp_by_class(
     model_num = 0
 
     ordered_columns = list(forest_importances.sort_values().index)
+    
 
-    r_file_path = "rGMM_Navid_Rob_V2.R"
+    # runnung R code
+    r_file_path = "rGMM_Navid_Rob_V3.R"
+    # Define the argument to pass to R
+    new_R_runner(R_script=r_file_path, data_name=data_name, gen_num=str(gen_num))
 
-    # Read the R function from the file
-    with open(r_file_path, 'r') as file:
-        r_code = file.read()
-    robjects.r(r_code)
-    r_function = robjects.r['generate_synthetic_data']
+    # # Read the R function from the file
+    # with open(r_file_path, 'r') as file:
+    #     r_code = file.read()
+    # robjects.r(r_code)
+    # r_function = robjects.r['generate_synthetic_data']
 
-    generated_data = r_function(f"../artifacts/{data_name}_input_data.csv", f"../artifacts/{data_name}_synthetic_data.csv", gen_num) # the returned object is not used
+    # _ = r_function(f"../artifacts/{data_name}_input_data.csv", f"../artifacts/{data_name}_synthetic_data.csv", gen_num) # the returned object is not used
 
-   
+
+
 
     for cl, t_name in zip(range(len(target_names)), target_names):
         # getting explanations
@@ -1132,16 +1153,11 @@ def new_exp(
     fig, ax = plt.subplots()
 
 
-    r_file_path = "rGMM_Navid_Rob_V2.R"
+    # runnung R code
+    r_file_path = "rGMM_Navid_Rob_V3.R"
+    # Define the argument to pass to R
+    new_R_runner(R_script=r_file_path, data_name=data_name, gen_num=str(gen_num))
 
-    # Read the R function from the file
-    with open(r_file_path, 'r') as file:
-        r_code = file.read()
-    
-    robjects.r(r_code)
-    r_function = robjects.r['generate_synthetic_data']
-
-    generated_data = r_function(f"../artifacts/{data_name}_input_data.csv", f"../artifacts/{data_name}_synthetic_data.csv", gen_num)
 
     pass_num = 1
     # label level

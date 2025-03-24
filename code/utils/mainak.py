@@ -1,10 +1,10 @@
 import pandas as pd
-from functions import *
+from functions_old import *
 from sklearn.preprocessing import MinMaxScaler
 import matplotlib.pyplot as plt
 import category_encoders as ce #pip install category_encoders
 import importlib
-import functions
+import functions_old
 from ucimlrepo import fetch_ucirepo
 
 
@@ -16,15 +16,26 @@ random_state = 42
 should_be_cats = []
 classifier_name = 'RandomForestClassifier'
 query_index= 4
-data_name = 'toy'
+data_name = 'BBBB'
 
 
 
 
-# data (as pandas dataframes) 
-X = pd.read_csv('../toy_X_encoded.csv', sep=',')
-y = pd.read_csv('../data/toy_y.csv', sep=';')
+#data (as pandas dataframes) 
+# X = pd.read_csv('../../toy_X_encoded.csv', sep=',')
+# y = pd.read_csv('../../data/toy_y.csv', sep=';')
+# print(X.info())
+
+temp = pd.read_csv('../../data/evaluation/breast_cancer_clean.csv')
+temp = temp.astype(int)
+X = temp[temp.columns[:-1]]
+y = pd.DataFrame(temp['recurrence events'])
+y.columns = ['target']
+y = y.astype(str)
+
+
 print(X.info())
+print(y.info())
 
 
 target_name = y.columns[0]
@@ -59,7 +70,7 @@ X_trans = pd.DataFrame(scaler.fit_transform(X), columns=X.columns)
 
 temp = X_trans.copy()
 temp['target'] = y
-temp.to_csv(f'../artifacts/{data_name}_input_data.csv', index=False)
+temp.to_csv(f'../../artifacts/{data_name}_input_data.csv', index=False)
 
 pred = model.predict(X_orig)
 X_trans_2 = X_trans.copy()
@@ -75,7 +86,7 @@ X_trans_2 = pd.concat([X_trans_2.reset_index(drop=True), predprob], axis=1)
 
 
 
-gen_data = functions.new_exp_by_class(model,
+gen_data = functions_old.new_exp_by_class(model,
                           X_trans_2,
                           X_orig,
                           X_trans,
@@ -88,7 +99,7 @@ gen_data = functions.new_exp_by_class(model,
                           data_name=data_name)
 
 
-gen_data = functions.new_exp(model,
+gen_data = functions_old.new_exp(model,
                           X_trans_2,
                           X_orig,
                           X_trans,
