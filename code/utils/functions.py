@@ -894,27 +894,9 @@ def new_exp_by_class(
         data_name,
         weighted=True,
         gen_num=1000,
-        save_fig=True):
+        save_fig=True,
+        r_file_path = "rGMM_Navid_Rob_V4.R"):
     
-    # import rpy2.robjects.packages as rpackages
-
-    # # List of required R packages
-    # required_packages = ['mvtnorm', 'readr', 'mclust', 'dplyr']
-
-    # # Function to check and install missing packages
-    # def install_missing_packages(packages):
-    #     utils = rpackages.importr('utils')
-    #     utils.chooseCRANmirror(ind=1)  # Select a CRAN mirror
-    #     for package in packages:
-    #         if not rpackages.isinstalled(package):
-    #             print(f"Installing {package}...")
-    #             utils.install_packages(package)
-    #         else:
-    #             # print(f"{package} is already installed.")
-    #             pass
-
-    # # Install missing packages
-    # install_missing_packages(required_packages)
     # getting feature importance
     forest_importances = get_permutation_importance(blackbox, X_test_0,
                                                     y_test_0,
@@ -929,26 +911,13 @@ def new_exp_by_class(
     
 
     # runnung R code
-    r_file_path = "rGMM_Navid_Rob_V3.R"
+    
     # Define the argument to pass to R
     new_R_runner(R_script=r_file_path, data_name=data_name, gen_num=str(gen_num))
 
-    # # Read the R function from the file
-    # with open(r_file_path, 'r') as file:
-    #     r_code = file.read()
-    # robjects.r(r_code)
-    # r_function = robjects.r['generate_synthetic_data']
-
-    # _ = r_function(f"../artifacts/{data_name}_input_data.csv", f"../artifacts/{data_name}_synthetic_data.csv", gen_num) # the returned object is not used
-
-
-
 
     for cl, t_name in zip(range(len(target_names)), target_names):
-        # getting explanations
-        # results = explain(models[cl], class_components[cl],
-        #                   len(X_test_trans.columns), True, False)
-
+        
         fig, ax = plt.subplots()
 
         # for each feature
@@ -967,11 +936,6 @@ def new_exp_by_class(
                 f_name, :]['min']
             max_data = X_test_orig.describe().iloc[[3, 7], :].T.loc[
                 f_name, :]['max']
-
-            # if min_val < 0:
-            #     min_val = 0
-            # if max_val > 1:
-            #     max_val = 1
 
             # =======================================================================
 
@@ -998,13 +962,6 @@ def new_exp_by_class(
             plt.text(-0.7, c + 0.15, feature_name, weight='bold', fontsize=9)
             # =======================================================================
 
-        # Drawing lines
-        # using train data for lines
-        # temp_data = test[test['pred'] == t_name].reset_index(drop=True)
-        # gen_data.append(temp_data)
-
-        # using generated data for lines
-
         
  
         generated_data = pd.read_csv(f'../artifacts/{data_name}_synthetic_data.csv')
@@ -1013,10 +970,6 @@ def new_exp_by_class(
         # generated_data.columns = feature_names
         generated_data = generated_data[ordered_columns]  # ordering columns based on their importance
 
-        # # temp save
-        # _generated_data = generated_data.copy()
-        # _generated_data.columns = ordered_columns
-        # _generated_data.to_csv('data_check.csv', index=False)
         for i in range(len(generated_data)):
             data = [(x, y + 0.25) for x, y in zip(generated_data.loc[i, :].values,
                                                   range(len(feature_names)))]
@@ -1154,7 +1107,7 @@ def new_exp(
 
 
     # runnung R code
-    r_file_path = "rGMM_Navid_Rob_V3.R"
+    r_file_path = "rGMM_Navid_Rob_V4.R"
     # Define the argument to pass to R
     new_R_runner(R_script=r_file_path, data_name=data_name, gen_num=str(gen_num))
 
