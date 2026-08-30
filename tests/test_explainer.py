@@ -104,6 +104,13 @@ class GMMExplainerTest(unittest.TestCase):
                     local.query_normalized.loc[feature_order].to_numpy(),
                 )
             )
+            for axis in (global_axis, local_axis):
+                for line in axis.lines:
+                    if line.get_label() == "Query":
+                        continue
+                    x_values = np.asarray(line.get_xdata(), dtype=float)
+                    self.assertTrue((x_values >= 0.0).all())
+                    self.assertTrue((x_values <= 1.0).all())
             for figure, axis in (
                 (global_figure, global_axis),
                 (local_figure, local_axis),

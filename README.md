@@ -22,7 +22,8 @@ The reference backend preserves `mclust`'s covariance-model family and selects t
 Both visualizations use one implementation and one feature order. They show:
 
 - original-scale feature minima and maxima;
-- transparent samples from the fitted class-conditional mixtures;
+- transparent samples from the fitted class-conditional mixtures, clipped to
+  the displayed background-data range;
 - black class-median profiles with the original red/blue class markers;
 - features ordered by mean held-out permutation importance;
 - the query as a yellow profile in the local explanation.
@@ -221,7 +222,10 @@ reproduction.
 - Numeric, finite tabular features only.
 - At least two predicted classes and three background observations per predicted class.
 - The quality of an explanation depends on the representativeness of the background data.
-- Gaussian mixtures have unbounded support; percentile intervals are clipped to the observed background range only for visualization.
+- Gaussian mixtures have unbounded support. Synthetic sample lines and
+  percentile intervals are clipped to the observed background range for
+  visualization only; model fitting and machine-readable calculations retain
+  the original sampled values.
 - Categorical features require a future mixed-data treatment. Passing arbitrary one-hot columns to a Gaussian sampler can produce invalid intermediate category values.
 - The current local explanation is neighborhood-based and should not be described as a causal or actionable counterfactual.
 

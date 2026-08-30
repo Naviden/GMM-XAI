@@ -305,7 +305,10 @@ class GMMExplainer:
             display = self._sample_for_plot(
                 class_samples, max_sample_lines_per_class, self.random_state + class_id
             )
-            for row in display[order].to_numpy(dtype=float):
+            display_values = np.clip(
+                display[order].to_numpy(dtype=float), 0.0, 1.0
+            )
+            for row in display_values:
                 axis.plot(row, y, color=colors[class_id], alpha=0.025, linewidth=0.7)
 
             summary = self.global_summary_[
@@ -361,7 +364,10 @@ class GMMExplainer:
                 max_sample_lines_per_class,
                 self.random_state + class_id,
             )
-            for row in display[order].to_numpy(dtype=float):
+            display_values = np.clip(
+                display[order].to_numpy(dtype=float), 0.0, 1.0
+            )
+            for row in display_values:
                 axis.plot(row, y, color=colors[class_id], alpha=0.025, linewidth=0.7)
 
             summary = self.global_summary_[
