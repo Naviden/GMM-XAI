@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "If you use GMM-XAI in research, please cite this software."
+title: "GMM-XAI"
+type: software
+version: 0.1.0
+date-released: 2026-08-30
+authors:
+  - family-names: Nobani
+    given-names: Navid
+repository-code: "https://github.com/Naviden/GMM-XAI"
+url: "https://github.com/Naviden/GMM-XAI"

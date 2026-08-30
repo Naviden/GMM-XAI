@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gmm-xai"
+version = "0.1.0"
+description = "Global and local explanations for tabular classifiers using class-conditional Gaussian mixture models."
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{name = "Navid Nobani"}]
+dependencies = [
+  "matplotlib>=3.8,<4",
+  "numpy>=1.26,<3",
+  "pandas>=2,<3",
+  "scikit-learn>=1.4,<2",
+]
+
+[project.scripts]
+gmm-xai-demo = "gmm_xai.demo:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+gmm_xai = ["r/*.R"]
