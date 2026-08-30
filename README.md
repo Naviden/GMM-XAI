@@ -23,9 +23,14 @@ Both visualizations use one implementation and one feature order. They show:
 
 - original-scale feature minima and maxima;
 - transparent samples from the fitted class-conditional mixtures;
-- class profiles with consistent colors;
-- features ordered by absolute held-out permutation importance;
+- black class-median profiles with the original red/blue class markers;
+- features ordered by mean held-out permutation importance;
 - the query as a yellow profile in the local explanation.
+
+The canonical figures retain the visual grammar of the original Rice
+experiment. The old notebook reordered the class samples by feature importance
+but left the query values in their original column order. This implementation
+corrects that feature-to-query alignment and tests it explicitly.
 
 ## Method
 
@@ -46,7 +51,8 @@ Grouping by model predictions is intentional: the explanation describes the blac
 - R 4.4.1 for the locked reference environment.
 - `mclust` 6.1.1, pinned in [`renv.lock`](renv.lock).
 
-No external dataset is needed for the included demonstration.
+The 301 KB Rice reference dataset is bundled with attribution, so the included
+demonstration does not make a network request.
 
 ## Installation
 
@@ -63,9 +69,13 @@ python -m pip install -e .
 Restore the pinned R dependency:
 
 ```bash
-Rscript -e 'install.packages("renv", repos="https://cloud.r-project.org")'
+Rscript -e 'dir.create(Sys.getenv("R_LIBS_USER"), recursive=TRUE, showWarnings=FALSE)'
+Rscript -e 'install.packages("renv", repos="https://cloud.r-project.org", lib=Sys.getenv("R_LIBS_USER"))'
 Rscript -e 'renv::restore(prompt = FALSE)'
 ```
+
+Creating the personal R library first avoids writing to the protected system
+library on macOS.
 
 Confirm that Python can reach the reference backend:
 
@@ -77,7 +87,8 @@ Expected output includes the active R and `mclust` versions.
 
 ## Reproduce both explanations
 
-Run the self-contained Iris experiment:
+Run the self-contained Rice experiment that corresponds to the reference
+figure:
 
 ```bash
 gmm-xai-demo --output-dir artifacts/demo
@@ -88,6 +99,9 @@ Equivalent module form:
 ```bash
 python -m gmm_xai.demo --output-dir artifacts/demo
 ```
+
+The default query is row 4, matching the historical experiment. A smaller Iris
+alternative remains available with `--dataset iris`.
 
 The experiment writes:
 
@@ -148,7 +162,12 @@ Each translucent line is a sample from a class-conditional mixture. The thicker 
 
 ### Local explanation
 
-For each class, GMM-XAI finds the synthetic samples nearest to the query using a weighted normalized Euclidean distance. The weights are the absolute feature importances normalized to sum to one. The local class profile is the feature-wise median of that neighborhood.
+The figure overlays the yellow query on the complete sampled class
+distributions and their black class-median profiles. For the machine-readable
+local analysis, GMM-XAI also finds the synthetic samples nearest to the query
+using a weighted normalized Euclidean distance. The weights are the absolute
+feature importances normalized to sum to one. Each local neighborhood profile
+is its feature-wise median.
 
 `local_distances.csv` ranks the class neighborhoods. `local_contributions.csv` decomposes each query-to-profile distance by feature.
 
@@ -170,6 +189,7 @@ The tests cover:
 - aligned features and classes in local explanations;
 - per-feature distance decomposition;
 - successful rendering of both canonical PNG visualizations;
+- exact alignment of query values with importance-ordered feature labels;
 - rejection of unsupported non-numeric input.
 
 GitHub Actions executes the tests and the complete demonstration from a fresh Python/R environment, then uploads all generated explanation artifacts.
@@ -183,6 +203,17 @@ GitHub Actions executes the tests and the complete demonstration from a fresh Py
 - Preprocessing is fitted once on the supplied background data.
 - Permutation importance uses one process for portability and deterministic execution.
 - Every experiment logs stage and total execution times.
+
+## Demonstration dataset
+
+The canonical example uses the UCI **Rice (Cammeo and Osmancik)** dataset:
+3,810 observations, seven morphological features, and two classes. It is
+distributed under CC BY 4.0 and included in `src/gmm_xai/data/` for offline
+reproduction.
+
+- UCI dataset page: <https://archive.ics.uci.edu/dataset/545/rice+cammeo+and+osmancik>
+- DOI: <https://doi.org/10.24432/C5MW4Z>
+- Citation: *Rice (Cammeo and Osmancik) [Dataset]*, UCI Machine Learning Repository, 2019.
 
 ## Current scope and limitations
 
@@ -199,7 +230,8 @@ GitHub Actions executes the tests and the complete demonstration from a fresh Py
 ```text
 src/gmm_xai/
 ├── backend.py               # checked Rscript interface
-├── demo.py                  # self-contained reproducible experiment
+├── data/                    # attributed Rice reference dataset
+├── demo.py                  # self-contained Rice/Iris experiments
 ├── explainer.py             # global/local API and canonical plots
 └── r/mclust_backend.R       # reference fitting and sampling backend
 tests/                       # end-to-end and visualization tests

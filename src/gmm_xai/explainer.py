@@ -285,20 +285,16 @@ class GMMExplainer:
         self,
         output_path: str | Path | None = None,
         *,
-        max_sample_lines_per_class: int = 250,
+        max_sample_lines_per_class: int = 1_000,
     ) -> tuple[plt.Figure, plt.Axes]:
         """Draw global class distributions and medians as parallel profiles."""
 
         self._require_fitted()
         order = self._feature_order()
-        y = np.arange(len(order), dtype=float)
+        y = self._profile_positions(order)
         figure, axis = self._parallel_canvas(
             order,
-            title="Global GMM class profiles",
-            subtitle=(
-                "Synthetic samples from the selected mclust models; "
-                "features ordered by absolute importance"
-            ),
+            title="Global GMM Class Profiles",
         )
 
         colors = self._class_colors()
@@ -310,7 +306,7 @@ class GMMExplainer:
                 class_samples, max_sample_lines_per_class, self.random_state + class_id
             )
             for row in display[order].to_numpy(dtype=float):
-                axis.plot(row, y, color=colors[class_id], alpha=0.035, linewidth=0.8)
+                axis.plot(row, y, color=colors[class_id], alpha=0.025, linewidth=0.7)
 
             summary = self.global_summary_[
                 self.global_summary_["class_id"] == class_id
@@ -319,16 +315,17 @@ class GMMExplainer:
             axis.plot(
                 medians,
                 y,
-                color=colors[class_id],
+                color="black",
                 marker="o",
-                markersize=8,
+                markerfacecolor=colors[class_id],
+                markersize=9,
                 markeredgecolor="black",
-                linewidth=2.2,
-                label=f"{class_label} class median",
-                zorder=4,
+                linewidth=1.8,
+                label=f"{class_label} Class Median",
+                zorder=10,
             )
 
-        axis.legend(loc="lower center", bbox_to_anchor=(0.5, -0.15), ncol=3)
+        axis.legend(loc="lower center", ncol=min(len(self.classes_), 4))
         self._save_figure(figure, output_path)
         return figure, axis
 
@@ -337,64 +334,69 @@ class GMMExplainer:
         explanation: LocalExplanation,
         output_path: str | Path | None = None,
         *,
-        max_sample_lines_per_class: int = 100,
+        max_sample_lines_per_class: int = 1_000,
     ) -> tuple[plt.Figure, plt.Axes]:
-        """Draw query and nearest per-class GMM neighborhoods."""
+        """Draw a query over the sampled class distributions and medians.
+
+        The complete class distributions provide the same visual context as the
+        original Rice experiment. Machine-readable local distances and feature
+        contributions remain based on the nearest per-class neighborhoods.
+        """
 
         self._require_fitted()
         order = self._feature_order()
-        y = np.arange(len(order), dtype=float)
+        y = self._profile_positions(order)
         figure, axis = self._parallel_canvas(
             order,
-            title="Local contrastive GMM explanation",
-            subtitle=(
-                f"Prediction: {explanation.predicted_class} | "
-                f"closest sampled class neighborhood: "
-                f"{explanation.closest_profile_class}"
-            ),
+            title="Line Plot of Points",
         )
 
         colors = self._class_colors()
-        profiles = explanation.profiles.set_index("class_id")
         for class_id, class_label in self.id_to_class_.items():
-            neighbors = explanation.neighbor_samples[
-                explanation.neighbor_samples["class_id"] == class_id
+            class_samples = self.samples_normalized_[
+                self.samples_normalized_["class_id"] == class_id
             ]
             display = self._sample_for_plot(
-                neighbors, max_sample_lines_per_class, self.random_state + class_id
+                class_samples,
+                max_sample_lines_per_class,
+                self.random_state + class_id,
             )
             for row in display[order].to_numpy(dtype=float):
-                axis.plot(row, y, color=colors[class_id], alpha=0.06, linewidth=0.9)
+                axis.plot(row, y, color=colors[class_id], alpha=0.025, linewidth=0.7)
 
-            profile = profiles.loc[class_id, order].to_numpy(dtype=float)
+            summary = self.global_summary_[
+                self.global_summary_["class_id"] == class_id
+            ].set_index("feature")
+            profile = summary.loc[order, "median_normalized"].to_numpy(dtype=float)
             axis.plot(
                 profile,
                 y,
-                color=colors[class_id],
+                color="black",
                 marker="o",
-                markersize=8,
+                markerfacecolor=colors[class_id],
+                markersize=9,
                 markeredgecolor="black",
-                linewidth=2.2,
-                label=f"{class_label} local profile",
-                zorder=5,
+                linewidth=1.8,
+                label=f"{class_label} Class Median",
+                zorder=10,
             )
 
         query = explanation.query_normalized.loc[order].to_numpy(dtype=float)
         axis.plot(
             query,
             y,
-            color="#ffe600",
+            color="#ffff00",
             marker="o",
-            markersize=9,
+            markersize=10,
             markeredgecolor="black",
-            linewidth=2.5,
+            linewidth=2.0,
             label="Query",
-            zorder=6,
+            zorder=11,
         )
-        x_min = min(-0.24, float(np.nanmin(query)) - 0.05)
-        x_max = max(1.22, float(np.nanmax(query)) + 0.05)
+        x_min = min(-0.8, float(np.nanmin(query)) - 0.05)
+        x_max = max(1.2, float(np.nanmax(query)) + 0.05)
         axis.set_xlim(x_min, x_max)
-        axis.legend(loc="lower center", bbox_to_anchor=(0.5, -0.15), ncol=3)
+        axis.legend(loc="lower center", ncol=min(len(self.classes_) + 1, 4))
         self._save_figure(figure, output_path)
         return figure, axis
 
@@ -479,36 +481,46 @@ class GMMExplainer:
         return pd.DataFrame(rows)
 
     def _parallel_canvas(
-        self, order: list[str], *, title: str, subtitle: str
+        self, order: list[str], *, title: str
     ) -> tuple[plt.Figure, plt.Axes]:
-        height = max(5.0, 0.62 * len(order) + 1.8)
-        figure, axis = plt.subplots(figsize=(13, height))
-        y = np.arange(len(order), dtype=float)
-        for position in y:
+        # This canvas deliberately follows the visual grammar of the original
+        # Rice experiment: wide label margin, half-height grey bands, original
+        # min/max values, and no conventional axes or ticks.
+        height = max(5.0, 0.60 * len(order) + 0.8)
+        figure, axis = plt.subplots(figsize=(12, height))
+        band_positions = np.arange(len(order), dtype=float)
+        y = self._profile_positions(order)
+        for position in band_positions:
             axis.add_patch(
                 Rectangle(
-                    (0, position - 0.24),
+                    (0, position),
                     1,
-                    0.48,
-                    facecolor="#d9d9d9",
+                    0.5,
+                    facecolor="black",
                     edgecolor="none",
-                    alpha=0.62,
+                    alpha=0.10,
                     zorder=0,
                 )
             )
 
-        axis.set_xlim(-0.24, 1.22)
-        axis.set_ylim(-0.7, len(order) - 0.3)
-        axis.invert_yaxis()
-        axis.set_yticks(y)
-        axis.set_yticklabels(order, fontweight="bold")
-        axis.tick_params(axis="y", length=0, pad=86)
+        axis.set_xlim(-0.8, 1.2)
+        axis.set_ylim(-0.5, len(order) + 0.5)
+        axis.set_yticks([])
         axis.set_xticks([])
-        axis.set_title(f"{title}\n{subtitle}", pad=16)
+        axis.set_title(title)
 
         minimum = pd.Series(self.scaler_.data_min_, index=self.feature_names_)
         maximum = pd.Series(self.scaler_.data_max_, index=self.feature_names_)
         for position, feature in zip(y, order):
+            axis.text(
+                -0.70,
+                position,
+                feature,
+                va="center",
+                ha="left",
+                fontsize=9,
+                fontweight="bold",
+            )
             axis.text(
                 -0.12,
                 position,
@@ -525,20 +537,34 @@ class GMMExplainer:
                 ha="left",
                 fontsize=9,
             )
-        axis.text(-0.12, -0.62, "Min", ha="right", va="bottom", fontweight="bold")
-        axis.text(1.04, -0.62, "Max", ha="left", va="bottom", fontweight="bold")
+        header_y = len(order) + 0.02
+        axis.text(-0.12, header_y, "Min", ha="right", va="bottom", fontweight="bold")
+        axis.text(1.04, header_y, "Max", ha="left", va="bottom", fontweight="bold")
         axis.grid(False)
-        figure.subplots_adjust(left=0.28, right=0.94, top=0.86, bottom=0.18)
+        figure.subplots_adjust(left=0.01, right=0.99, top=0.93, bottom=0.02)
         return figure, axis
 
     def _feature_order(self) -> list[str]:
         return list(
-            self.importance_weights_.sort_values(ascending=False, kind="stable").index
+            self.feature_importance_.sort_values(
+                ascending=False, kind="stable"
+            ).index
         )
 
+    @staticmethod
+    def _profile_positions(order: list[str]) -> np.ndarray:
+        """Return top-to-bottom positions for importance-ordered features."""
+
+        return np.arange(len(order) - 1, -1, -1, dtype=float) + 0.25
+
     def _class_colors(self) -> dict[int, Any]:
-        cmap = plt.get_cmap("tab10")
-        return {class_id: cmap(class_id % 10) for class_id in self.id_to_class_}
+        # Red/blue are retained for the two-class reference experiment. Extra
+        # classes receive distinct colors without changing those first entries.
+        palette = ("#ff0000", "#0000ff", "#2ca02c", "#ff7f0e", "#9467bd")
+        return {
+            class_id: palette[class_id % len(palette)]
+            for class_id in self.id_to_class_
+        }
 
     @staticmethod
     def _sample_for_plot(
@@ -566,12 +592,9 @@ class GMMExplainer:
 
     @staticmethod
     def _format_value(value: float) -> str:
-        magnitude = abs(float(value))
-        if magnitude >= 1_000:
-            return f"{value:,.0f}"
-        if magnitude >= 10:
-            return f"{value:.1f}"
-        return f"{value:.3g}"
+        # One decimal place matches the original figure while the CSV outputs
+        # retain full precision for analysis.
+        return f"{value:.1f}"
 
     def _validate_query(self, query: pd.DataFrame | pd.Series) -> pd.DataFrame:
         if isinstance(query, pd.Series):

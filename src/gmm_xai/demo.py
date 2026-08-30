@@ -1,8 +1,9 @@
-"""Self-contained end-to-end demonstration using scikit-learn's Iris data."""
+"""Self-contained end-to-end demonstrations for the GMM-XAI pipeline."""
 
 from __future__ import annotations
 
 import argparse
+from importlib.resources import files
 import json
 import logging
 from pathlib import Path
@@ -29,9 +30,11 @@ LOGGER = logging.getLogger(__name__)
 def run_demo(
     output_dir: str | Path,
     *,
-    sample_size_per_class: int = 500,
+    dataset: str = "rice",
+    sample_size_per_class: int = 1_000,
     max_components: int = 4,
     random_state: int = 42,
+    query_index: int | None = None,
 ) -> dict[str, object]:
     """Run the complete training and explanation pipeline and save artifacts."""
 
@@ -39,13 +42,7 @@ def run_demo(
     output = Path(output_dir)
     output.mkdir(parents=True, exist_ok=True)
 
-    data = load_iris(as_frame=True)
-    X = data.data.copy()
-    y = pd.Series(
-        data.target_names[data.target.to_numpy()],
-        index=data.target.index,
-        name="species",
-    )
+    X, y, dataset_label = _load_dataset(dataset)
     X_train, X_test, y_train, y_test = train_test_split(
         X,
         y,
@@ -56,7 +53,7 @@ def run_demo(
 
     training_started = time.perf_counter()
     model = RandomForestClassifier(
-        n_estimators=200,
+        n_estimators=100,
         random_state=random_state,
         n_jobs=1,
     )
@@ -77,11 +74,17 @@ def run_demo(
         sample_size_per_class=sample_size_per_class,
         max_components=max_components,
         random_state=random_state,
-        importance_repeats=5,
-    ).fit(X_train, X_evaluation=X_test, y_evaluation=y_test)
+        importance_repeats=10,
+    ).fit(X, X_evaluation=X_test, y_evaluation=y_test)
 
     global_summary = explainer.explain_global()
-    query = X_test.iloc[[0]]
+    if query_index is None:
+        query_index = 4 if dataset == "rice" else int(X_test.index[0])
+    if query_index not in X.index:
+        raise ValueError(
+            f"query_index={query_index} is not present in the {dataset} dataset."
+        )
+    query = X.loc[[query_index]]
     local = explainer.explain_local(query, neighbors_per_class=40)
 
     global_summary.to_csv(output / "global_explanation.csv", index=False)
@@ -104,8 +107,9 @@ def run_demo(
         "pandas_version": pd.__version__,
         "scikit_learn_version": sklearn.__version__,
         "matplotlib_version": matplotlib.__version__,
-        "dataset": "scikit-learn Iris",
+        "dataset": dataset_label,
         "training_rows": int(len(X_train)),
+        "background_rows": int(len(X)),
         "evaluation_rows": int(len(X_test)),
         "features": int(X.shape[1]),
         "classes": int(y.nunique()),
@@ -113,6 +117,7 @@ def run_demo(
         "random_state": random_state,
         "sample_size_per_class": sample_size_per_class,
         "max_components": max_components,
+        "query_index": int(query_index),
         "training_seconds": training_seconds,
         **explainer.timings_,
         "total_experiment_seconds": total_seconds,
@@ -125,18 +130,53 @@ def run_demo(
     return metrics
 
 
+def _load_dataset(dataset: str) -> tuple[pd.DataFrame, pd.Series, str]:
+    if dataset == "rice":
+        data_root = files("gmm_xai").joinpath("data")
+        with data_root.joinpath("rice_X.csv").open("r", encoding="utf-8") as stream:
+            X = pd.read_csv(stream)
+        with data_root.joinpath("rice_y.csv").open("r", encoding="utf-8") as stream:
+            y = pd.read_csv(stream).iloc[:, 0]
+        y.name = "Class"
+        return X, y, "UCI Rice (Cammeo and Osmancik), dataset 545"
+
+    if dataset == "iris":
+        data = load_iris(as_frame=True)
+        X = data.data.copy()
+        y = pd.Series(
+            data.target_names[data.target.to_numpy()],
+            index=data.target.index,
+            name="species",
+        )
+        return X, y, "scikit-learn Iris"
+
+    raise ValueError(f"Unsupported demo dataset: {dataset!r}")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Run the reproducible GMM-XAI Iris demonstration."
+        description="Run a reproducible local and global GMM-XAI demonstration."
     )
     parser.add_argument(
         "--output-dir",
         default="artifacts/demo",
         help="Directory for figures, tables, and timing metadata.",
     )
-    parser.add_argument("--sample-size", type=int, default=500)
+    parser.add_argument(
+        "--dataset",
+        choices=("rice", "iris"),
+        default="rice",
+        help="The canonical Rice demo is the default; Iris is a smaller alternative.",
+    )
+    parser.add_argument("--sample-size", type=int, default=1_000)
     parser.add_argument("--max-components", type=int, default=4)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument(
+        "--query-index",
+        type=int,
+        default=None,
+        help="Dataset row to explain (default: 4 for Rice).",
+    )
     parser.add_argument(
         "--log-level",
         choices=("DEBUG", "INFO", "WARNING", "ERROR"),
@@ -153,9 +193,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     run_demo(
         args.output_dir,
+        dataset=args.dataset,
         sample_size_per_class=args.sample_size,
         max_components=args.max_components,
         random_state=args.seed,
+        query_index=args.query_index,
     )
     return 0
 

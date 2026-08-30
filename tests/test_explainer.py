@@ -79,13 +79,30 @@ class GMMExplainerTest(unittest.TestCase):
             local_figure, local_axis = self.explainer.plot_local(local, local_path)
             self.assertGreater(global_path.stat().st_size, 10_000)
             self.assertGreater(local_path.stat().st_size, 10_000)
-            self.assertEqual(
-                {label.get_text() for label in global_axis.get_yticklabels()},
-                set(self.X_train.columns),
+            self.assertTrue(
+                set(self.X_train.columns).issubset(
+                    {label.get_text() for label in global_axis.texts}
+                )
             )
-            self.assertEqual(
-                {label.get_text() for label in local_axis.get_yticklabels()},
-                set(self.X_train.columns),
+            self.assertTrue(
+                set(self.X_train.columns).issubset(
+                    {label.get_text() for label in local_axis.texts}
+                )
+            )
+
+            # The legacy notebook reordered class samples by importance but
+            # accidentally left the query in raw column order. Keep this
+            # explicit assertion so every yellow point stays attached to the
+            # feature named on its row.
+            query_line = next(
+                line for line in local_axis.lines if line.get_label() == "Query"
+            )
+            feature_order = self.explainer._feature_order()
+            self.assertTrue(
+                np.allclose(
+                    query_line.get_xdata(),
+                    local.query_normalized.loc[feature_order].to_numpy(),
+                )
             )
             for figure, axis in (
                 (global_figure, global_axis),
@@ -93,7 +110,7 @@ class GMMExplainerTest(unittest.TestCase):
             ):
                 renderer = figure.canvas.get_renderer()
                 width = figure.bbox.width
-                for artist in [*axis.get_yticklabels(), *axis.texts]:
+                for artist in axis.texts:
                     bounds = artist.get_window_extent(renderer)
                     self.assertGreaterEqual(bounds.x0, 0)
                     self.assertLessEqual(bounds.x1, width)
