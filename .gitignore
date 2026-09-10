@@ -8,5 +8,6 @@ __pycache__/
 .pytest_cache/
 .coverage
 /artifacts/demo/
+/artifacts/necessity/
 /build/
 /dist/
