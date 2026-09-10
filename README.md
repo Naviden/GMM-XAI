@@ -120,35 +120,6 @@ artifacts/demo/
 
 `run_metrics.json` records package versions, the seed, dataset dimensions, held-out accuracy, stage-level execution times, and total experiment time.
 
-## Minimal GMM-necessity experiment
-
-The repository includes paired empirical baselines that change only the source
-of the class-conditional reference pool. One baseline uses all observed
-training rows, a second uses the same number of observed rows as the GMM, and
-the GMM method uses `mclust` samples. All methods use the same held-out queries,
-feature weights, distance function, and neighborhood size.
-
-```bash
-gmm-xai-necessity --output-dir artifacts/necessity
-```
-
-The experiment measures:
-
-- whether generated samples retain their intended black-box class;
-- the rate of generated values outside the observed feature ranges;
-- local neighborhood coverage on held-out queries;
-- GMM-versus-empirical profile disagreement;
-- closest-class and predicted-class recovery;
-- stability across sampling seeds and execution time.
-
-The output directory contains a concise `REPORT.md`, `summary.json`, aggregate
-per-seed metrics, per-query metrics, and the underlying local profiles. Positive
-coverage improvement supports the GMM layer only when class consistency is high
-and out-of-range generation is acceptably low.
-
-The committed reference result is available in
-[`results/necessity/`](results/necessity/REPORT.md).
-
 ## Python API
 
 ```python

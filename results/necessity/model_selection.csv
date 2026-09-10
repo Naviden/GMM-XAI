@@ -1,7 +1,0 @@
-class_id,observations,features,selected_components,covariance_model,bic,sample_size,seed,fit_seconds,r_version,mclust_version,class_label
-0,1222,7,8,VEV,42153.8104472894,1000,42,2.411,4.4.1,6.1.1,Cammeo
-1,1635,7,8,VVV,58066.7923509241,1000,42,3.293,4.4.1,6.1.1,Osmancik
-0,1222,7,8,VEV,42153.8104472894,1000,43,2.415,4.4.1,6.1.1,Cammeo
-1,1635,7,8,VVV,58066.7923509241,1000,43,3.235,4.4.1,6.1.1,Osmancik
-0,1222,7,8,VEV,42153.8104472894,1000,44,2.403,4.4.1,6.1.1,Cammeo
-1,1635,7,8,VVV,58066.7923509241,1000,44,3.352,4.4.1,6.1.1,Osmancik

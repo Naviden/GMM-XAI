@@ -18,7 +18,6 @@ dependencies = [
 
 [project.scripts]
 gmm-xai-demo = "gmm_xai.demo:main"
-gmm-xai-necessity = "gmm_xai.necessity_experiment:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}

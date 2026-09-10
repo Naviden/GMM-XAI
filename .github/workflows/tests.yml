@@ -44,22 +44,7 @@ jobs:
           --sample-size 100
           --max-components 3
 
-      - name: Run GMM necessity smoke experiment
-        env:
-          MPLBACKEND: Agg
-        run: >-
-          .venv/bin/python -m gmm_xai.necessity_experiment
-          --output-dir artifacts/necessity
-          --seeds 42 43
-          --queries 20
-          --sample-size 100
-          --neighbors 10
-          --max-components 3
-          --bootstrap-repeats 100
-
       - uses: actions/upload-artifact@v7
         with:
-          name: gmm-xai-results
-          path: |
-            artifacts/demo
-            artifacts/necessity
+          name: rice-explanations
+          path: artifacts/demo
