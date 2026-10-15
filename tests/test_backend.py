@@ -31,7 +31,28 @@ class MclustBackendTest(unittest.TestCase):
         self.assertEqual(set(result.model_selection["class_id"]), {0, 1})
         self.assertTrue(np.isfinite(result.model_selection["bic"]).all())
         self.assertTrue((result.model_selection["selected_components"] >= 1).all())
+        self.assertEqual(set(result.model_selection["component_mode"]), {"bic_selected"})
         self.assertGreater(result.elapsed_seconds, 0)
+
+    def test_backend_can_hold_component_count_fixed(self) -> None:
+        rng = np.random.default_rng(7)
+        frame = pd.DataFrame(
+            rng.normal(size=(60, 3)),
+            columns=["first", "second", "third"],
+        )
+        frame["class_id"] = np.repeat([0, 1], 30)
+
+        result = MclustBackend(timeout_seconds=120).fit_sample(
+            frame,
+            sample_size_per_class=30,
+            max_components=4,
+            fixed_components=2,
+            random_state=7,
+        )
+
+        self.assertEqual(set(result.model_selection["selected_components"]), {2})
+        self.assertEqual(set(result.model_selection["component_mode"]), {"fixed"})
+        self.assertEqual(set(result.model_selection["component_candidates"]), {2})
 
 
 if __name__ == "__main__":

@@ -86,10 +86,21 @@ def run_demo(
         )
     query = X.loc[[query_index]]
     local = explainer.explain_local(query, neighbors_per_class=40)
+    global_text = explainer.explain_global_text()
+    local_text = explainer.explain_local_text(
+        local,
+        instance_label=query_index,
+    )
 
     global_summary.to_csv(output / "global_explanation.csv", index=False)
+    (output / "global_explanation.txt").write_text(
+        global_text + "\n", encoding="utf-8"
+    )
     local.distances.to_csv(output / "local_distances.csv", index=False)
     local.contributions.to_csv(output / "local_contributions.csv", index=False)
+    (output / "local_explanation.txt").write_text(
+        local_text + "\n", encoding="utf-8"
+    )
     explainer.model_selection_.to_csv(output / "model_selection.csv", index=False)
     query.to_csv(output / "query.csv", index=False)
 

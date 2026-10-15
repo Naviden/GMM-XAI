@@ -66,11 +66,24 @@ class MclustBackend:
         *,
         sample_size_per_class: int = 1_000,
         max_components: int = 10,
+        fixed_components: int | None = None,
         random_state: int = 42,
     ) -> BackendResult:
-        """Fit one mclust model per ``class_id`` and sample each mixture."""
+        """Fit one mclust model per ``class_id`` and sample each mixture.
 
-        self._validate_input(data, sample_size_per_class, max_components)
+        By default, ``mclust`` selects the component count from one through
+        ``max_components`` using BIC.  ``fixed_components`` restricts the fit
+        to exactly one component count while retaining covariance-model
+        selection.  The latter is intended for controlled component-count
+        ablations rather than normal explanation runs.
+        """
+
+        self._validate_input(
+            data,
+            sample_size_per_class,
+            max_components,
+            fixed_components,
+        )
         executable = shutil.which(self.rscript)
         if executable is None:
             raise MclustBackendError(
@@ -100,6 +113,7 @@ class MclustBackend:
                         str(sample_size_per_class),
                         str(max_components),
                         str(random_state),
+                        "auto" if fixed_components is None else str(fixed_components),
                     ]
                 )
 
@@ -149,7 +163,10 @@ class MclustBackend:
 
     @staticmethod
     def _validate_input(
-        data: pd.DataFrame, sample_size_per_class: int, max_components: int
+        data: pd.DataFrame,
+        sample_size_per_class: int,
+        max_components: int,
+        fixed_components: int | None,
     ) -> None:
         if "class_id" not in data.columns:
             raise ValueError("Backend input must contain a class_id column.")
@@ -159,5 +176,7 @@ class MclustBackend:
             raise ValueError("sample_size_per_class must be at least 10.")
         if max_components < 1:
             raise ValueError("max_components must be at least 1.")
+        if fixed_components is not None and fixed_components < 1:
+            raise ValueError("fixed_components must be at least 1 when supplied.")
         if data.drop(columns="class_id").shape[1] < 1:
             raise ValueError("At least one feature is required.")

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "gmm-xai"
 version = "0.1.0"
-description = "Global and local explanations for tabular classifiers using class-conditional Gaussian mixture models."
+description = "Plain-fact, counterfactual, and contrastive explanations for tabular classifiers using class-conditional Gaussian mixture models."
 readme = "README.md"
 requires-python = ">=3.10"
 authors = [{name = "Navid Nobani"}]
@@ -16,8 +16,15 @@ dependencies = [
   "scikit-learn>=1.4,<2",
 ]
 
+[project.optional-dependencies]
+gym = [
+  "lime==0.2.0.1",
+  "streamlit>=1.40,<2",
+]
+
 [project.scripts]
 gmm-xai-demo = "gmm_xai.demo:main"
+gmm-xai-gym = "gmm_xai.gym_app:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}

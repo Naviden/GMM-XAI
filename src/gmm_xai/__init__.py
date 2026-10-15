@@ -1,10 +1,17 @@
 """GMM-XAI public API."""
 
 from .backend import BackendResult, MclustBackend, MclustBackendError
-from .explainer import GMMExplainer, LocalExplanation
+from .explainer import (
+    ContrastiveExplanation,
+    CounterfactualExplanation,
+    GMMExplainer,
+    LocalExplanation,
+)
 
 __all__ = [
     "BackendResult",
+    "ContrastiveExplanation",
+    "CounterfactualExplanation",
     "GMMExplainer",
     "LocalExplanation",
     "MclustBackend",

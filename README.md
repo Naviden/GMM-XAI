@@ -2,10 +2,15 @@
 
 GMM-XAI explains tabular classifiers through class-conditional Gaussian mixture models. It combines a Python API for black-box prediction, validation, feature importance, and visualization with an R [`mclust`](https://mclust-org.github.io/mclust/) backend for model selection and sampling.
 
-The repository provides one tested pipeline for two complementary views:
+**Reviewer quick start:** [install and run the local GMM-XAI Research
+Gym](docs/RESEARCH_GYM.md).
+
+The repository provides one tested pipeline for four complementary views:
 
 - **Global explanation:** the full GMM-derived distribution and median profile of every predicted class.
-- **Local explanation:** a query compared with its nearest sampled neighborhood from every predicted class.
+- **Local plain-fact explanation:** a query compared with every global GMM class-median profile.
+- **Counterfactual explanation:** the nearest domain-repaired GMM candidate found that attains a chosen alternative black-box output.
+- **Contrastive explanation:** an explicit comparison of why the fact class P is favored over a selected foil class Q.
 
 The reference backend preserves `mclust`'s covariance-model family and selects the number of components and covariance parameterization by maximizing the `mclust` BIC.
 
@@ -15,9 +20,9 @@ The reference backend preserves `mclust`'s covariance-model family and selects t
 
 ![Global GMM class profiles](docs/images/global_explanation.png)
 
-### Local contrastive explanation
+### Local plain-fact explanation
 
-![Local contrastive GMM explanation](docs/images/local_explanation.png)
+![Local plain-fact GMM explanation](docs/images/local_explanation.png)
 
 Both visualizations use one implementation and one feature order. They show:
 
@@ -25,6 +30,7 @@ Both visualizations use one implementation and one feature order. They show:
 - transparent samples from the fitted class-conditional mixtures, clipped to
   the displayed background-data range;
 - black class-median profiles with the original red/blue class markers;
+- binary features rendered strictly at 0 or 1 for samples and class medians;
 - features ordered by mean held-out permutation importance;
 - the query as a yellow profile in the local explanation.
 
@@ -42,7 +48,11 @@ corrects that feature-to-query alignment and tests it explicitly.
 5. Let `mclust` select the covariance model and component count using its maximum-BIC convention.
 6. Draw deterministic samples from each fitted mixture.
 7. Build global summaries from the complete class samples.
-8. Build a local contrastive explanation from the nearest sampled neighborhood of each class.
+8. Compare a local query with the same global class medians shown in the plot.
+9. For a counterfactual, search alternative-class GMM samples for the nearest
+   domain-valid candidate that the black box assigns to the requested target.
+10. For a contrastive explanation, decompose the query's weighted proximity to
+    the fact and foil global profiles.
 
 Grouping by model predictions is intentional: the explanation describes the black-box decision behavior rather than the empirical ground-truth class distribution.
 
@@ -64,7 +74,7 @@ git clone https://github.com/Naviden/GMM-XAI.git
 cd GMM-XAI
 python3.11 -m venv .venv
 source .venv/bin/activate
-python -m pip install -e .
+python -m pip install -e ".[gym]"
 ```
 
 Restore the pinned R dependency:
@@ -110,9 +120,11 @@ The experiment writes:
 artifacts/demo/
 ├── global_explanation.csv
 ├── global_explanation.png
+├── global_explanation.txt
 ├── local_contributions.csv
 ├── local_distances.csv
 ├── local_explanation.png
+├── local_explanation.txt
 ├── model_selection.csv
 ├── query.csv
 └── run_metrics.json
@@ -143,12 +155,32 @@ explainer = GMMExplainer(
 
 global_table = explainer.explain_global()
 explainer.plot_global("global_explanation.png")
+global_text = explainer.explain_global_text()
 
 local = explainer.explain_local(X_test.iloc[[0]], neighbors_per_class=50)
 explainer.plot_local(local, "local_explanation.png")
+local_text = explainer.explain_local_text(local, instance_label=42)
+
+counterfactual = explainer.explain_counterfactual(
+    X_test.iloc[[0]],
+    target_class=None,  # nearest valid alternative output
+)
+explainer.plot_counterfactual(counterfactual, "counterfactual_explanation.png")
+counterfactual_text = explainer.explain_counterfactual_text(counterfactual)
+
+contrastive = explainer.explain_contrastive(
+    X_test.iloc[[0]],
+    foil_class=None,  # closest alternative global profile
+)
+explainer.plot_contrastive(contrastive, "contrastive_explanation.png")
+contrastive_text = explainer.explain_contrastive_text(contrastive)
 
 print(local.distances)
 print(local.contributions)
+print(global_text)
+print(local_text)
+print(counterfactual_text)
+print(contrastive_text)
 print(explainer.model_selection_)
 print(explainer.timings_)
 ```
@@ -165,14 +197,59 @@ Each translucent line is a sample from a class-conditional mixture. The thicker 
 
 The figure overlays the yellow query on the complete sampled class
 distributions and their black class-median profiles. For the machine-readable
-local analysis, GMM-XAI also finds the synthetic samples nearest to the query
-using a weighted normalized Euclidean distance. The weights are the absolute
-feature importances normalized to sum to one. Each local neighborhood profile
-is its feature-wise median.
+local analysis, GMM-XAI measures the query against those same global
+class-median profiles using a weighted normalized Euclidean distance. The
+weights are the absolute feature importances normalized to sum to one. Nearest
+generated samples are retained only as neighborhood diagnostics; they do not
+define the similarity profile.
 
-`local_distances.csv` ranks the class neighborhoods. `local_contributions.csv` decomposes each query-to-profile distance by feature.
+`local_distances.csv` ranks the global class-median profiles and also records a
+nearest-neighbor distance diagnostic. `local_contributions.csv` decomposes each
+query-to-global-median distance by feature.
 
-This is a **contrastive profile explanation**. It is not a causal explanation, a counterfactual guarantee, or a proof that changing a feature will change the model prediction.
+This is a local **plain-fact profile explanation**: it explains the observed
+black-box output through similarity to the fitted prediction patterns. It is
+distinct from the explicit contrastive and counterfactual modes available in
+the research gym and Python API.
+
+### Counterfactual explanation
+
+Counterfactual candidates are drawn from alternative class-conditional GMMs,
+clipped to observed feature ranges, rounded for declared integer features, and
+thresholded for declared binary features. A candidate is valid only when the
+black box predicts its target class. The returned result is the closest valid
+candidate found in this finite set; it is not claimed to be globally minimal,
+causally feasible, or actionable.
+
+### Contrastive explanation
+
+Contrastive mode answers “why the factual class P rather than foil class Q?”
+using the query's distances to the two global GMM median profiles. Positive
+feature-level contrastive advantage means that a feature places the query
+closer to P than Q after importance weighting. This is associative evidence
+about black-box prediction patterns, not a causal explanation.
+
+### Template-based textual explanations
+
+Every explanation plot has a deterministic textual companion. The text is
+assembled from fixed templates, class profiles, feature importance, and the
+same distances used by the machine-readable explanation; no language model is
+called. Local text reports the predicted-class similarity and the next-best
+class similarity, then names the strongest high-importance profile matches.
+
+Local plain-fact mode also separates two complementary questions. A
+model-specific trace explains how the fitted classifier computed its output;
+for random forests, the average root probability plus all per-feature path
+contributions exactly reconstructs the reported forest probability. The GMM
+text then states whether the instance is typical of the predicted class's
+global profile. A closer alternative median is described as a boundary or
+atypical profile—not as evidence that the classifier should have returned the
+alternative class.
+
+The similarity percentage is `100 * (1 - d)`, bounded to `[0, 100]`, where `d`
+is the weighted Euclidean distance between the normalized query and the global
+class-median profile shown in the plot. It is a transparent GMM-XAI similarity
+score, not a model probability or calibrated confidence.
 
 ## Validation
 
@@ -191,6 +268,13 @@ The tests cover:
 - per-feature distance decomposition;
 - successful rendering of both canonical PNG visualizations;
 - exact alignment of query values with importance-ordered feature labels;
+- reproducible mixed-numeric gym datasets and all selectable black boxes;
+- matched GMM-XAI/LIME local targets and LIME contribution outputs;
+- valid, domain-repaired counterfactual targets and deterministic contrastive evidence;
+- rendering tests for counterfactual and P-rather-than-Q plots;
+- complete R-backed local/global gym explanations and Streamlit rendering tests;
+- deterministic technical and layperson templates with audience-appropriate UI labels;
+- algorithm-animation generation for every classifier offered by the gym;
 - rejection of unsupported non-numeric input.
 
 GitHub Actions executes the tests and the complete demonstration from a fresh Python/R environment, then uploads all generated explanation artifacts.
@@ -226,8 +310,16 @@ reproduction.
   percentile intervals are clipped to the observed background range for
   visualization only; model fitting and machine-readable calculations retain
   the original sampled values.
+- When feature types are supplied, binary coordinates and class medians are
+  thresholded to 0 or 1 in plots and profile comparisons. Counterfactual
+  candidates are additionally clipped to observed ranges and rounded according
+  to declared integer/binary types. Raw GMM outputs remain available in
+  diagnostics; these projections are not a substitute for a mixed-data
+  generative model.
 - Categorical features require a future mixed-data treatment. Passing arbitrary one-hot columns to a Gaussian sampler can produce invalid intermediate category values.
-- The current local explanation is neighborhood-based and should not be described as a causal or actionable counterfactual.
+- Counterfactual search is finite and observational. It provides black-box
+  validity and proximity, not causal feasibility, actionability, diversity, or
+  a global minimality guarantee.
 
 ## Repository layout
 
@@ -236,7 +328,9 @@ src/gmm_xai/
 ├── backend.py               # checked Rscript interface
 ├── data/                    # attributed Rice reference dataset
 ├── demo.py                  # self-contained Rice/Iris experiments
-├── explainer.py             # global/local API and canonical plots
+├── explainer.py             # plain-fact, counterfactual, and contrastive API
+├── gym_app.py               # interactive local Streamlit interface
+├── research_gym.py          # synthetic experiment engine and diagnostics
 └── r/mclust_backend.R       # reference fitting and sampling backend
 tests/                       # end-to-end and visualization tests
 docs/images/                 # verified example output

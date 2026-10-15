@@ -22,11 +22,11 @@ if (length(args) == 1L && identical(args[[1]], "--check")) {
   quit(save = "no", status = 0L, runLast = FALSE)
 }
 
-if (length(args) != 7L) {
+if (length(args) != 8L) {
   fail(
     paste(
       "Usage: mclust_backend.R INPUT SAMPLES COMPONENTS MODELS",
-      "SAMPLE_SIZE MAX_COMPONENTS SEED"
+      "SAMPLE_SIZE MAX_COMPONENTS SEED FIXED_COMPONENTS"
     )
   )
 }
@@ -38,11 +38,21 @@ models_file <- args[[4]]
 sample_size <- suppressWarnings(as.integer(args[[5]]))
 max_components <- suppressWarnings(as.integer(args[[6]]))
 seed <- suppressWarnings(as.integer(args[[7]]))
+fixed_components_arg <- args[[8]]
+fixed_components <- if (identical(fixed_components_arg, "auto")) {
+  NA_integer_
+} else {
+  suppressWarnings(as.integer(fixed_components_arg))
+}
 
 if (!file.exists(input_file)) fail(paste("Input file does not exist:", input_file))
 if (is.na(sample_size) || sample_size < 10L) fail("SAMPLE_SIZE must be at least 10.")
 if (is.na(max_components) || max_components < 1L) fail("MAX_COMPONENTS must be positive.")
 if (is.na(seed)) fail("SEED must be an integer.")
+if (!identical(fixed_components_arg, "auto") &&
+    (is.na(fixed_components) || fixed_components < 1L)) {
+  fail("FIXED_COMPONENTS must be 'auto' or a positive integer.")
+}
 
 data <- utils::read.csv(
   input_file,
@@ -77,11 +87,24 @@ for (class_index in seq_along(class_ids)) {
   }
 
   g_max <- min(max_components, nrow(class_matrix) - 1L)
+  if (!is.na(fixed_components) && fixed_components > nrow(class_matrix) - 1L) {
+    fail(
+      paste(
+        "FIXED_COMPONENTS exceeds the supported count for class",
+        class_id
+      )
+    )
+  }
+  component_candidates <- if (is.na(fixed_components)) {
+    seq_len(g_max)
+  } else {
+    fixed_components
+  }
   fit_started <- proc.time()[["elapsed"]]
   fit <- tryCatch(
     mclust::Mclust(
       class_matrix,
-      G = seq_len(g_max),
+      G = component_candidates,
       verbose = FALSE
     ),
     error = function(error) {
@@ -148,6 +171,8 @@ for (class_index in seq_along(class_ids)) {
     observations = nrow(class_matrix),
     features = ncol(class_matrix),
     selected_components = fit$G,
+    component_mode = if (is.na(fixed_components)) "bic_selected" else "fixed",
+    component_candidates = paste(component_candidates, collapse = ";"),
     covariance_model = fit$modelName,
     bic = selected_bic,
     sample_size = sample_size,
