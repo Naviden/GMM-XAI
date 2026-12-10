@@ -3,9 +3,18 @@ message: "If you use GMM-XAI in research, please cite this software."
 title: "GMM-XAI"
 type: software
 version: 0.1.0
-date-released: 2026-08-30
+date-released: 2026-12-10
 authors:
   - family-names: Nobani
     given-names: Navid
+  - family-names: Pallucchini
+    given-names: Filippo
+  - family-names: Malandri
+    given-names: Lorenzo
+  - family-names: Boselli
+    given-names: Roberto
+  - family-names: Mercorio
+    given-names: Fabio
+license: MIT
 repository-code: "https://github.com/Naviden/GMM-XAI"
 url: "https://github.com/Naviden/GMM-XAI"

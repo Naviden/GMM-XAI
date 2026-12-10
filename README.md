@@ -1,6 +1,33 @@
 # GMM-XAI
 
-GMM-XAI explains tabular classifiers through class-conditional Gaussian mixture models. It combines a Python API for black-box prediction, validation, feature importance, and visualization with an R [`mclust`](https://mclust-org.github.io/mclust/) backend for model selection and sampling.
+[![PyPI](https://img.shields.io/pypi/v/gmm-xai.svg)](https://pypi.org/project/gmm-xai/)
+[![Python](https://img.shields.io/pypi/pyversions/gmm-xai.svg)](https://pypi.org/project/gmm-xai/)
+[![Tests](https://github.com/Naviden/GMM-XAI/actions/workflows/tests.yml/badge.svg)](https://github.com/Naviden/GMM-XAI/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+GMM-XAI explains fitted tabular classifiers through class-conditional
+Gaussian--categorical mixtures. It supports continuous, integer, binary, and
+categorical pandas columns and exposes global plain-fact, local plain-fact,
+contrastive, and counterfactual explanations through one small API.
+
+```bash
+pip install gmm-xai
+```
+
+```python
+from gmm_xai import GMMXAI
+
+xai = GMMXAI(model, random_state=42).fit(X_train)
+explanation = xai.explain(X_test.iloc[0])
+
+print(explanation.text)
+print(explanation.data.distances)
+```
+
+`model` is any already-fitted classifier that accepts the raw pandas columns
+through `predict`; a scikit-learn `Pipeline` is convenient for mixed data.
+Feature types are inferred automatically and can be overridden when an
+integer-coded column is actually categorical.
 
 **Hosted demo:** [generate GMM-XAI explanations in the browser](https://gmm-xai-demo.vercel.app/).
 
@@ -9,14 +36,17 @@ Gym](docs/RESEARCH_GYM.md).
 
 ![GMM-XAI explanation workbench](docs/images/gmm-xai-workbench.png)
 
-The repository provides one tested pipeline for four complementary views:
+The package provides four complementary views from one fitted representation:
 
 - **Global explanation:** the full GMM-derived distribution and median profile of every predicted class.
 - **Local plain-fact explanation:** a query compared with every global GMM class-median profile.
 - **Counterfactual explanation:** the nearest domain-repaired GMM candidate found that attains a chosen alternative black-box output.
 - **Contrastive explanation:** an explicit comparison of why the fact class P is favored over a selected foil class Q.
 
-The reference backend preserves `mclust`'s covariance-model family and selects the number of components and covariance parameterization by maximizing the `mclust` BIC.
+The default `GMMXAI` facade uses the pure-Python Gaussian--categorical backend,
+selects mixture size by BIC, and does not require R. The lower-level
+`GMMExplainer` remains available for reproducing the original numeric
+R/`mclust` implementation.
 
 ## Example output
 
@@ -45,14 +75,15 @@ corrects that feature-to-query alignment and tests it explicitly.
 
 ## Method
 
-1. Start with a fitted classifier and a numeric background dataset.
+1. Start with a fitted classifier and a representative background dataset.
 2. Obtain the classifier's predictions for the background observations.
-3. Fit a min-max transformation to the background features.
-4. Fit one `mclust` model to the transformed observations assigned to each **predicted** class.
-5. Let `mclust` select the covariance model and component count using its maximum-BIC convention.
+3. Infer or declare the role of every raw feature.
+4. Fit one Gaussian--categorical mixture to the observations assigned to each
+   **predicted** class.
+5. Select the component count by BIC, or fix it explicitly.
 6. Draw deterministic samples from each fitted mixture.
-7. Build global summaries from the complete class samples.
-8. Compare a local query with the same global class medians shown in the plot.
+7. Build numeric intervals and categorical probability profiles.
+8. Compare a local query with the same global class profiles.
 9. For a counterfactual, search alternative-class GMM samples for the nearest
    domain-valid candidate that the black box assigns to the requested target.
 10. For a contrastive explanation, decompose the query's weighted proximity to
@@ -62,43 +93,52 @@ Grouping by model predictions is intentional: the explanation describes the blac
 
 ## Requirements
 
-- Python 3.10 or newer; Python 3.11 is used in CI.
-- R 4.4.1 for the locked reference environment.
-- `mclust` 6.1.1, pinned in [`renv.lock`](renv.lock).
+- Python 3.10 or newer.
+- A fitted classifier with `predict`; `predict_proba` improves behavioral
+  feature weighting but is not required.
+- pandas input with named columns.
+
+R is **not** required for the default `GMMXAI` API. R 4.4.1 and `mclust` 6.1.1
+are needed only for the legacy numeric `GMMExplainer` and exact paper
+reproduction.
 
 The 301 KB Rice reference dataset is bundled with attribution, so the included
 demonstration does not make a network request.
 
 ## Installation
 
-Clone the repository and create an isolated Python environment:
+Install the library from PyPI:
+
+```bash
+python -m pip install gmm-xai
+```
+
+To run the local Streamlit workbench as well:
+
+```bash
+python -m pip install "gmm-xai[gym]"
+gmm-xai-gym
+```
+
+For development from source:
 
 ```bash
 git clone https://github.com/Naviden/GMM-XAI.git
 cd GMM-XAI
-python3.11 -m venv .venv
-source .venv/bin/activate
-python -m pip install -e ".[gym]"
+python -m pip install -e ".[dev,gym]"
+pytest -q
 ```
 
-Restore the pinned R dependency:
+### Optional R/`mclust` reference backend
+
+Restore the pinned R dependency only when using `GMMExplainer` or reproducing
+the numeric reference experiments:
 
 ```bash
-Rscript -e 'dir.create(Sys.getenv("R_LIBS_USER"), recursive=TRUE, showWarnings=FALSE)'
-Rscript -e 'install.packages("renv", repos="https://cloud.r-project.org", lib=Sys.getenv("R_LIBS_USER"))'
+Rscript -e 'install.packages("renv", repos="https://cloud.r-project.org")'
 Rscript -e 'renv::restore(prompt = FALSE)'
-```
-
-Creating the personal R library first avoids writing to the protected system
-library on macOS.
-
-Confirm that Python can reach the reference backend:
-
-```bash
 Rscript src/gmm_xai/r/mclust_backend.R --check
 ```
-
-Expected output includes the active R and `mclust` versions.
 
 ## Reproduce both explanations
 
@@ -139,57 +179,47 @@ artifacts/demo/
 ## Python API
 
 ```python
-from sklearn.ensemble import RandomForestClassifier
-from gmm_xai import GMMExplainer
+from gmm_xai import GMMXAI
 
-# X_train and X_test must be finite numeric pandas DataFrames.
-model = RandomForestClassifier(random_state=42, n_jobs=1)
-model.fit(X_train, y_train)
-
-explainer = GMMExplainer(
-    model,
-    sample_size_per_class=1_000,
-    max_components=10,
-    random_state=42,
-).fit(
+# `model` is already fitted. X_train keeps its original pandas columns.
+xai = GMMXAI(model, random_state=42).fit(
     X_train,
-    X_evaluation=X_test,
-    y_evaluation=y_test,
+    X_evaluation=X_validation,  # optional; used for behavioral weights
 )
 
-global_table = explainer.explain_global()
-explainer.plot_global("global_explanation.png")
-global_text = explainer.explain_global_text()
+row = X_test.iloc[0]
+local = xai.explain(row)  # local plain-fact is the default
+contrastive = xai.explain(row, mode="contrastive")
+counterfactual = xai.explain(row, mode="counterfactual")
+global_patterns = xai.explain(mode="global")
 
-local = explainer.explain_local(X_test.iloc[[0]], neighbors_per_class=50)
-explainer.plot_local(local, "local_explanation.png")
-local_text = explainer.explain_local_text(local, instance_label=42)
-
-counterfactual = explainer.explain_counterfactual(
-    X_test.iloc[[0]],
-    target_class=None,  # nearest valid alternative output
-)
-explainer.plot_counterfactual(counterfactual, "counterfactual_explanation.png")
-counterfactual_text = explainer.explain_counterfactual_text(counterfactual)
-
-contrastive = explainer.explain_contrastive(
-    X_test.iloc[[0]],
-    foil_class=None,  # closest alternative global profile
-)
-explainer.plot_contrastive(contrastive, "contrastive_explanation.png")
-contrastive_text = explainer.explain_contrastive_text(contrastive)
-
-print(local.distances)
-print(local.contributions)
-print(global_text)
-print(local_text)
-print(counterfactual_text)
-print(contrastive_text)
-print(explainer.model_selection_)
-print(explainer.timings_)
+print(local)                    # deterministic explanation text
+print(local.data.distances)     # complete machine-readable result
+print(contrastive.data.differences)
+print(counterfactual.data.counterfactual)
+print(global_patterns.data.profiles)
 ```
 
-The Python-to-R boundary is deliberately out of process. `Rscript` receives a validated feature table, fits and samples the reference models, and writes explicit result tables. Python checks the R exit status and verifies every expected output before using it. `rpy2` is not required.
+Return all four modes together when that is more convenient:
+
+```python
+explanations = xai.explain_all(row, audience="Layperson")
+for name, explanation in explanations.items():
+    print(name, explanation.text)
+```
+
+Feature roles are inferred from pandas dtypes. Override only ambiguous
+columns, such as integer-coded categories:
+
+```python
+xai = GMMXAI(
+    model,
+    feature_types={"region_code": "categorical"},
+).fit(X_train)
+```
+
+Advanced users can import `MixedGMMExplainer`, `MixedMixtureBackend`, or the
+legacy `GMMExplainer` directly for full control over fitting and output tables.
 
 ## Interpretation
 
@@ -260,7 +290,7 @@ score, not a model probability or calibrated confidence.
 Run the automated suite:
 
 ```bash
-MPLBACKEND=Agg python -m unittest discover -s tests -v
+MPLBACKEND=Agg pytest -q
 ```
 
 The tests cover:
@@ -277,7 +307,9 @@ The tests cover:
 - rendering tests for counterfactual and P-rather-than-Q plots;
 - complete R-backed local/global gym explanations and Streamlit rendering tests;
 - deterministic technical and layperson templates with audience-appropriate UI labels;
-- rejection of unsupported non-numeric input.
+- automatic and overridden mixed-feature typing;
+- native Gaussian--categorical fitting and support-valid samples;
+- the concise `GMMXAI(...).fit(...).explain(...)` public workflow.
 
 GitHub Actions executes the tests and the complete demonstration from a fresh Python/R environment, then uploads all generated explanation artifacts.
 
@@ -305,20 +337,17 @@ reproduction.
 ## Current scope and limitations
 
 - Classification only.
-- Numeric, finite tabular features only.
+- Continuous, integer, binary, and nominal categorical pandas columns are
+  supported. Integer-coded nominal columns should be declared explicitly.
 - At least two predicted classes and three background observations per predicted class.
 - The quality of an explanation depends on the representativeness of the background data.
-- Gaussian mixtures have unbounded support. Synthetic sample lines and
-  percentile intervals are clipped to the observed background range for
-  visualization only; model fitting and machine-readable calculations retain
-  the original sampled values.
-- When feature types are supplied, binary coordinates and class medians are
-  thresholded to 0 or 1 in plots and profile comparisons. Counterfactual
-  candidates are additionally clipped to observed ranges and rounded according
-  to declared integer/binary types. Raw GMM outputs remain available in
-  diagnostics; these projections are not a substitute for a mixed-data
-  generative model.
-- Categorical features require a future mixed-data treatment. Passing arbitrary one-hot columns to a Gaussian sampler can produce invalid intermediate category values.
+- Numeric Gaussian draws are projected to the observed training domain;
+  integer and binary values are repaired to their declared types. Categorical
+  values are sampled directly from component-specific probability masses, not
+  from arbitrary one-hot coordinates.
+- The native backend uses diagonal numeric covariance by default and
+  conditionally independent categorical emissions within each component.
+  Complex high-order dependence may require a richer model.
 - Counterfactual search is finite and observational. It provides black-box
   validity and proximity, not causal feasibility, actionability, diversity, or
   a global minimality guarantee.
@@ -327,11 +356,15 @@ reproduction.
 
 ```text
 src/gmm_xai/
+├── api.py                   # concise GMMXAI facade
 ├── backend.py               # checked Rscript interface
 ├── data/                    # attributed Rice reference dataset
 ├── demo.py                  # self-contained Rice/Iris experiments
 ├── explainer.py             # plain-fact, counterfactual, and contrastive API
+├── feature_space.py         # mixed-feature validation and projection
 ├── gym_app.py               # interactive local Streamlit interface
+├── mixed_backend.py         # pure-Python Gaussian--categorical EM
+├── mixed_explainer.py       # native mixed-data explanation engine
 ├── research_gym.py          # synthetic experiment engine and diagnostics
 └── r/mclust_backend.R       # reference fitting and sampling backend
 tests/                       # end-to-end and visualization tests

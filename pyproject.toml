@@ -1,24 +1,64 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "gmm-xai"
 version = "0.1.0"
-description = "Plain-fact, counterfactual, and contrastive explanations for tabular classifiers using class-conditional Gaussian mixture models."
+description = "Global, local, contrastive, and counterfactual explanations for mixed tabular classifiers using class-conditional mixture models."
 readme = "README.md"
 requires-python = ">=3.10"
-authors = [{name = "Navid Nobani"}]
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+  {name = "Navid Nobani"},
+  {name = "Filippo Pallucchini"},
+  {name = "Lorenzo Malandri"},
+  {name = "Roberto Boselli"},
+  {name = "Fabio Mercorio"},
+]
+keywords = [
+  "explainable-ai",
+  "xai",
+  "gaussian-mixture-model",
+  "tabular-data",
+  "counterfactual-explanations",
+]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Science/Research",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 dependencies = [
   "matplotlib>=3.8,<4",
   "numpy>=1.26,<3",
   "pandas>=2,<3",
+  "scipy>=1.12,<2",
   "scikit-learn>=1.4,<2",
 ]
+
+[project.urls]
+Homepage = "https://github.com/Naviden/GMM-XAI"
+Documentation = "https://github.com/Naviden/GMM-XAI#readme"
+Demo = "https://gmm-xai-demo.vercel.app/"
+Issues = "https://github.com/Naviden/GMM-XAI/issues"
+Source = "https://github.com/Naviden/GMM-XAI"
 
 [project.optional-dependencies]
 gym = [
   "streamlit>=1.40,<2",
+]
+dev = [
+  "build>=1.2,<2",
+  "pytest>=8.3,<10",
+  "twine>=6,<7",
 ]
 
 [project.scripts]
@@ -27,6 +67,7 @@ gmm-xai-gym = "gmm_xai.gym_app:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
+include-package-data = true
 
 [tool.setuptools.packages.find]
 where = ["src"]
