@@ -69,9 +69,8 @@ The interface provides:
 - random forest, gradient boosting, logistic regression, and RBF-SVM black boxes;
 - local and global plain-fact explanations;
 - formal counterfactual and P-rather-than-Q contrastive explanations;
-- a matched LIME comparison for local plain-fact explanations;
 - deterministic template-based technical or layperson text;
-- model-specific decision evidence and a conceptual classifier animation; and
+- model-specific decision evidence; and
 - downloads of the data, figures, tables, prose, and run metadata.
 
 Rice is bundled with the package. Iris, Breast Cancer Wisconsin, and Wine are

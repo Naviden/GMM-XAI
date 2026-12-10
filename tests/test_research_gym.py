@@ -19,9 +19,9 @@ from gmm_xai.research_gym import (
     SyntheticDatasetConfig,
     build_black_box,
     explain_black_box_decision,
-    explain_with_lime,
     generate_synthetic_dataset,
     load_gym_dataset,
+    prepare_uploaded_dataset,
     run_gym_experiment,
 )
 import matplotlib.pyplot as plt
@@ -41,6 +41,35 @@ def _streamlit_image_count(app: object) -> int:
 
 
 class ResearchGymTest(unittest.TestCase):
+    def test_uploaded_csv_is_validated_and_typed(self) -> None:
+        rows = 48
+        frame = pd.DataFrame(
+            {
+                "continuous": np.linspace(0.0, 1.0, rows),
+                "integer": np.arange(rows) % 7,
+                "binary": np.arange(rows) % 2,
+                "outcome": ["A", "B"] * (rows // 2),
+            }
+        )
+        X, y, feature_types = prepare_uploaded_dataset(
+            frame,
+            target_column="outcome",
+        )
+        self.assertEqual(X.shape, (rows, 3))
+        self.assertEqual(y.name, "target")
+        self.assertEqual(
+            feature_types,
+            {
+                "continuous": "continuous",
+                "integer": "integer",
+                "binary": "binary",
+            },
+        )
+
+        invalid = frame.assign(category=["x", "y"] * (rows // 2))
+        with self.assertRaisesRegex(ValueError, "numeric predictors only"):
+            prepare_uploaded_dataset(invalid, target_column="outcome")
+
     def test_gym_forces_thread_safe_matplotlib_backend(self) -> None:
         environment = os.environ.copy()
         environment.pop("MPLBACKEND", None)
@@ -235,32 +264,6 @@ class ResearchGymTest(unittest.TestCase):
         self.assertIn("highest mean leaf probability", explanation.text)
         self.assertIn("exactly reconstructs", explanation.text)
 
-    def test_lime_targets_each_black_box_prediction(self) -> None:
-        X, y, feature_types = generate_synthetic_dataset(
-            SyntheticDatasetConfig(n_samples=160, random_state=11)
-        )
-        background = X.iloc[1:]
-        query = X.iloc[[0]]
-        for name in BLACK_BOXES:
-            with self.subTest(black_box=name):
-                model = build_black_box(name, random_state=11).fit(
-                    background,
-                    y.iloc[1:],
-                )
-                explanation = explain_with_lime(
-                    model,
-                    background,
-                    query,
-                    feature_types,
-                    num_samples=100,
-                    random_state=11,
-                )
-                self.assertEqual(
-                    explanation.predicted_class,
-                    model.predict(query)[0],
-                )
-                self.assertEqual(len(explanation.contributions), X.shape[1])
-
     def test_complete_local_gym_run_reports_text_and_diagnostics(self) -> None:
         result = run_gym_experiment(
             SyntheticDatasetConfig(
@@ -281,26 +284,9 @@ class ResearchGymTest(unittest.TestCase):
 
         self.assertIsNotNone(result.local)
         self.assertIsNotNone(result.black_box_decision)
-        self.assertIsNotNone(result.lime)
         self.assertIsNone(result.counterfactual)
         self.assertIsNone(result.contrastive)
         self.assertIn("plain-fact explanation", result.local_text or "")
-        self.assertEqual(
-            result.local.predicted_class,
-            result.lime.predicted_class,
-        )
-        pd.testing.assert_series_equal(result.local.query, result.lime.query)
-        self.assertEqual(
-            len(result.lime.contributions),
-            result.X_train.shape[1],
-        )
-        self.assertTrue(
-            set(result.lime.contributions["effect"]).issubset({
-                f"Supports {result.local.predicted_class}",
-                f"Opposes {result.local.predicted_class}",
-            }),
-        )
-        self.assertGreater(result.timings["lime_explanation_seconds"], 0.0)
         self.assertGreater(result.timings["black_box_explanation_seconds"], 0.0)
         self.assertEqual(set(result.domain_diagnostics["declared_type"]), {
             "continuous",
@@ -352,7 +338,6 @@ class ResearchGymTest(unittest.TestCase):
         explanation = result.counterfactual
         self.assertIsNotNone(explanation)
         self.assertIsNone(result.local)
-        self.assertIsNone(result.lime)
         self.assertIn("counterfactual", result.counterfactual_text or "")
         self.assertEqual(
             result.model.predict(explanation.counterfactual.to_frame().T)[0],
@@ -394,7 +379,6 @@ class ResearchGymTest(unittest.TestCase):
         explanation = result.contrastive
         self.assertIsNotNone(explanation)
         self.assertIsNone(result.local)
-        self.assertIsNone(result.lime)
         self.assertNotEqual(explanation.fact_class, explanation.foil_class)
         self.assertIn("rather than", result.contrastive_text or "")
         self.assertEqual(
@@ -423,10 +407,8 @@ class ResearchGymTest(unittest.TestCase):
         self.assertIsNone(result.local)
         self.assertIsNone(result.local_text)
         self.assertIsNone(result.black_box_decision)
-        self.assertIsNone(result.lime)
         self.assertIsNone(result.counterfactual)
         self.assertIsNone(result.contrastive)
-        self.assertEqual(result.timings["lime_explanation_seconds"], 0.0)
         self.assertIn("Global plain-fact explanation", result.global_text)
         self.assertFalse(result.global_summary.empty)
 
@@ -519,9 +501,12 @@ class ResearchGymTest(unittest.TestCase):
         )
         app = AppTest.from_file(str(app_path), default_timeout=20).run()
         self.assertEqual(app.exception, [])
-        self.assertEqual(app.title[0].value, "🧪 GMM-XAI Research Gym")
+        self.assertEqual(
+            app.title[0].value,
+            "Explain the black box through class patterns.",
+        )
         self.assertEqual(app.selectbox[0].label, "Source")
-        self.assertEqual(app.button[0].label, "Run experiment")
+        self.assertEqual(app.button[0].label, "Generate explanation")
 
         app.button[0].click().run(timeout=120)
         self.assertEqual(app.exception, [])
@@ -529,11 +514,11 @@ class ResearchGymTest(unittest.TestCase):
             [metric.label for metric in app.metric[:4]],
             ["Held-out accuracy", "Observations", "Features", "Total runtime"],
         )
-        self.assertIn("LIME surrogate R²", [metric.label for metric in app.metric])
+        self.assertNotIn("LIME surrogate R²", [metric.label for metric in app.metric])
         self.assertTrue(
             any("plain-fact explanation" in block.value for block in app.markdown)
         )
-        self.assertTrue(
+        self.assertFalse(
             any("Algorithm animation" in block.value for block in app.markdown)
         )
         self.assertTrue(
@@ -542,7 +527,7 @@ class ResearchGymTest(unittest.TestCase):
                 for block in app.markdown
             )
         )
-        self.assertIn(
+        self.assertNotIn(
             "LIME feature contributions",
             [subheader.value for subheader in app.subheader],
         )
@@ -550,7 +535,7 @@ class ResearchGymTest(unittest.TestCase):
             "Feature-level distance decomposition",
             [subheader.value for subheader in app.subheader],
         )
-        self.assertEqual(_streamlit_image_count(app), 2)
+        self.assertEqual(_streamlit_image_count(app), 1)
 
     def test_streamlit_layperson_explanation_uses_plain_labels(self) -> None:
         try:
@@ -569,19 +554,19 @@ class ResearchGymTest(unittest.TestCase):
         self.assertEqual(app.exception, [])
         metric_labels = [metric.label for metric in app.metric]
         self.assertIn("Test accuracy", metric_labels)
-        self.assertIn("Model support", metric_labels)
-        self.assertIn("Approximation quality", metric_labels)
+        self.assertNotIn("Model support", metric_labels)
+        self.assertNotIn("Approximation quality", metric_labels)
         markdown = [block.value for block in app.markdown]
         self.assertTrue(
             any("How the model reached this result" in value for value in markdown)
         )
-        self.assertTrue(
+        self.assertFalse(
             any("See how the model builds its result" in value for value in markdown)
         )
         self.assertFalse(
             any("Random-forest path contributions" in value for value in markdown)
         )
-        self.assertIn(
+        self.assertNotIn(
             "LIME estimated measurement effects",
             [subheader.value for subheader in app.subheader],
         )

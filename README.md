@@ -2,8 +2,12 @@
 
 GMM-XAI explains tabular classifiers through class-conditional Gaussian mixture models. It combines a Python API for black-box prediction, validation, feature importance, and visualization with an R [`mclust`](https://mclust-org.github.io/mclust/) backend for model selection and sampling.
 
-**Reviewer quick start:** [install and run the local GMM-XAI Research
+**Hosted demo:** [generate GMM-XAI explanations in the browser](https://gmm-xai-demo.vercel.app/).
+
+**Reviewer quick start:** [install and run the full local GMM-XAI Research
 Gym](docs/RESEARCH_GYM.md).
+
+![GMM-XAI explanation workbench](docs/images/gmm-xai-workbench.png)
 
 The repository provides one tested pipeline for four complementary views:
 
@@ -269,12 +273,10 @@ The tests cover:
 - successful rendering of both canonical PNG visualizations;
 - exact alignment of query values with importance-ordered feature labels;
 - reproducible mixed-numeric gym datasets and all selectable black boxes;
-- matched GMM-XAI/LIME local targets and LIME contribution outputs;
 - valid, domain-repaired counterfactual targets and deterministic contrastive evidence;
 - rendering tests for counterfactual and P-rather-than-Q plots;
 - complete R-backed local/global gym explanations and Streamlit rendering tests;
 - deterministic technical and layperson templates with audience-appropriate UI labels;
-- algorithm-animation generation for every classifier offered by the gym;
 - rejection of unsupported non-numeric input.
 
 GitHub Actions executes the tests and the complete demonstration from a fresh Python/R environment, then uploads all generated explanation artifacts.

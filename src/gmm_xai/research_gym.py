@@ -135,23 +135,9 @@ class GymExperimentConfig:
     sample_size_per_class: int = 500
     max_components: int = 6
     neighbors_per_class: int = 40
-    lime_num_samples: int = 2_000
     query_position: int = 0
     foil_class: str | None = None
     random_state: int = 42
-
-
-@dataclass(frozen=True)
-class LimeLocalExplanation:
-    """LIME baseline for the same local target explained by GMM-XAI."""
-
-    query: pd.Series
-    predicted_class: Any
-    predicted_probability: float
-    surrogate_prediction: float
-    surrogate_score: float
-    intercept: float
-    contributions: pd.DataFrame
 
 
 @dataclass(frozen=True)
@@ -188,7 +174,6 @@ class GymRunResult:
     local: LocalExplanation | None
     local_text: str | None
     black_box_decision: BlackBoxDecisionExplanation | None
-    lime: LimeLocalExplanation | None
     counterfactual: CounterfactualExplanation | None
     counterfactual_text: str | None
     contrastive: ContrastiveExplanation | None
@@ -326,6 +311,81 @@ def load_gym_dataset(
     if config.dataset_name == "Titanic (OpenML)":
         return _load_titanic_dataset()
     raise ValueError(f"dataset_name must be one of {DATASET_NAMES}.")
+
+
+def prepare_uploaded_dataset(
+    frame: pd.DataFrame,
+    *,
+    target_column: str,
+) -> tuple[pd.DataFrame, pd.Series, dict[str, str]]:
+    """Validate a user-supplied CSV for the local numeric research workbench.
+
+    The production mixed-data backend retains categorical variables natively,
+    but the original Streamlit research gym uses :class:`GMMExplainer` and
+    therefore accepts numeric predictors only.  This function makes that
+    boundary explicit instead of silently one-hot encoding user data.
+    """
+
+    if not isinstance(frame, pd.DataFrame) or frame.empty:
+        raise ValueError("The uploaded CSV is empty.")
+    if len(frame) < 40:
+        raise ValueError("The uploaded CSV needs at least 40 rows.")
+    if len(frame) > 100_000:
+        raise ValueError(
+            "The local workbench accepts at most 100,000 rows per upload."
+        )
+    if frame.columns.duplicated().any():
+        duplicates = frame.columns[frame.columns.duplicated()].tolist()
+        raise ValueError(f"The CSV contains duplicate column names: {duplicates}.")
+    if target_column not in frame.columns:
+        raise ValueError(f"Unknown target column: {target_column!r}.")
+
+    target = frame[target_column]
+    if target.isna().any():
+        raise ValueError("The target column contains missing values.")
+    y = target.astype(str).rename("target").reset_index(drop=True)
+    counts = y.value_counts()
+    if not 2 <= len(counts) <= 10:
+        raise ValueError("The target must contain between 2 and 10 classes.")
+    sparse = counts[counts < 8]
+    if not sparse.empty:
+        raise ValueError(
+            "Every target class needs at least eight rows; insufficient classes: "
+            f"{sparse.to_dict()}."
+        )
+
+    predictors = frame.drop(columns=[target_column])
+    if not 2 <= predictors.shape[1] <= 50:
+        raise ValueError("Choose a CSV with between 2 and 50 predictor columns.")
+
+    converted: dict[str, pd.Series] = {}
+    non_numeric: list[str] = []
+    feature_types: dict[str, str] = {}
+    for column in predictors.columns:
+        values = pd.to_numeric(predictors[column], errors="coerce")
+        if values.isna().any():
+            non_numeric.append(str(column))
+            continue
+        array = values.to_numpy(dtype=float)
+        if not np.isfinite(array).all():
+            raise ValueError(f"Predictor {column!r} contains non-finite values.")
+        unique = np.unique(array)
+        if len(unique) <= 2:
+            feature_type = "binary"
+        elif np.allclose(array, np.rint(array)):
+            feature_type = "integer"
+        else:
+            feature_type = "continuous"
+        converted[str(column)] = pd.Series(array)
+        feature_types[str(column)] = feature_type
+
+    if non_numeric:
+        raise ValueError(
+            "This local UI currently accepts numeric predictors only. "
+            "Non-numeric columns: " + ", ".join(non_numeric)
+        )
+    X = pd.DataFrame(converted).reset_index(drop=True)
+    return X, y, feature_types
 
 
 def _load_sklearn_dataset(
@@ -808,6 +868,13 @@ def _feature_effect_text(
 def run_gym_experiment(
     dataset_config: SyntheticDatasetConfig,
     experiment_config: GymExperimentConfig,
+    *,
+    dataset_override: tuple[
+        pd.DataFrame,
+        pd.Series,
+        dict[str, str],
+    ]
+    | None = None,
 ) -> GymRunResult:
     """Generate, train, explain, diagnose, and time one complete experiment."""
 
@@ -815,7 +882,19 @@ def run_gym_experiment(
     total_started = time.perf_counter()
 
     generation_started = time.perf_counter()
-    X, y, feature_types = load_gym_dataset(dataset_config)
+    if dataset_override is None:
+        X, y, feature_types = load_gym_dataset(dataset_config)
+    else:
+        X, y, feature_types = dataset_override
+        X = X.copy().reset_index(drop=True)
+        y = y.copy().reset_index(drop=True).rename("target")
+        feature_types = dict(feature_types)
+        if len(X) != len(y):
+            raise ValueError("Uploaded predictors and target have different lengths.")
+        if list(feature_types) != list(X.columns):
+            raise ValueError(
+                "Uploaded feature types must describe every predictor in column order."
+            )
     generation_seconds = time.perf_counter() - generation_started
     LOGGER.info(
         "Dataset %s prepared in %.3f seconds",
@@ -862,7 +941,6 @@ def run_gym_experiment(
     local: LocalExplanation | None = None
     local_text: str | None = None
     black_box_decision: BlackBoxDecisionExplanation | None = None
-    lime: LimeLocalExplanation | None = None
     counterfactual: CounterfactualExplanation | None = None
     counterfactual_text: str | None = None
     contrastive: ContrastiveExplanation | None = None
@@ -940,25 +1018,7 @@ def run_gym_experiment(
         )
     gmm_explanation_seconds = time.perf_counter() - explanation_started
 
-    lime_explanation_seconds = 0.0
-    if experiment_config.explanation_type == "Local plain-fact":
-        assert query is not None
-        lime_started = time.perf_counter()
-        lime = explain_with_lime(
-            model,
-            X_train,
-            query,
-            feature_types,
-            num_samples=experiment_config.lime_num_samples,
-            random_state=experiment_config.random_state,
-        )
-        lime_explanation_seconds = time.perf_counter() - lime_started
-        LOGGER.info(
-            "LIME explained instance %s in %.3f seconds",
-            query_index,
-            lime_explanation_seconds,
-        )
-    explanation_seconds = gmm_explanation_seconds + lime_explanation_seconds
+    explanation_seconds = gmm_explanation_seconds
 
     diagnostics_started = time.perf_counter()
     domain_diagnostics, class_fidelity = _sample_diagnostics(
@@ -973,7 +1033,6 @@ def run_gym_experiment(
         "data_generation_seconds": generation_seconds,
         "black_box_training_seconds": training_seconds,
         "gmm_explanation_seconds": gmm_explanation_seconds,
-        "lime_explanation_seconds": lime_explanation_seconds,
         "counterfactual_seconds": counterfactual_seconds,
         "contrastive_seconds": contrastive_seconds,
         "black_box_explanation_seconds": black_box_explanation_seconds,
@@ -1004,7 +1063,6 @@ def run_gym_experiment(
         local=local,
         local_text=local_text,
         black_box_decision=black_box_decision,
-        lime=lime,
         counterfactual=counterfactual,
         counterfactual_text=counterfactual_text,
         contrastive=contrastive,
@@ -1013,105 +1071,6 @@ def run_gym_experiment(
         domain_diagnostics=domain_diagnostics,
         class_fidelity=class_fidelity,
         timings=timings,
-    )
-
-
-def explain_with_lime(
-    model: Any,
-    X_background: pd.DataFrame,
-    query: pd.DataFrame,
-    feature_types: dict[str, str],
-    *,
-    num_samples: int,
-    random_state: int,
-) -> LimeLocalExplanation:
-    """Explain one query with LIME against the same black-box output."""
-
-    try:
-        from lime.lime_tabular import LimeTabularExplainer
-    except ImportError as exc:  # pragma: no cover - guarded by the gym extra
-        raise RuntimeError(
-            'The LIME baseline requires the gym extra: pip install -e ".[gym]"'
-        ) from exc
-
-    if not hasattr(model, "predict_proba"):
-        raise TypeError("The LIME comparison requires model.predict_proba.")
-    if len(query) != 1:
-        raise ValueError("LIME requires exactly one query row.")
-    if list(query.columns) != list(X_background.columns):
-        raise ValueError("The LIME query columns must match the background columns.")
-
-    feature_names = list(X_background.columns)
-    classes = list(model.classes_)
-    predicted_class = model.predict(query)[0]
-    try:
-        class_position = classes.index(predicted_class)
-    except ValueError as exc:
-        raise RuntimeError(
-            "The black-box prediction is absent from its probability classes."
-        ) from exc
-
-    categorical_features = [
-        position
-        for position, feature in enumerate(feature_names)
-        if feature_types[feature] == "binary"
-    ]
-    categorical_names = {
-        position: ["0", "1"] for position in categorical_features
-    }
-    lime_explainer = LimeTabularExplainer(
-        X_background.to_numpy(dtype=float),
-        mode="classification",
-        feature_names=feature_names,
-        class_names=[str(class_label) for class_label in classes],
-        categorical_features=categorical_features,
-        categorical_names=categorical_names,
-        discretize_continuous=True,
-        random_state=random_state,
-    )
-
-    def predict_probabilities(values: np.ndarray) -> np.ndarray:
-        frame = pd.DataFrame(values, columns=feature_names)
-        return np.asarray(model.predict_proba(frame), dtype=float)
-
-    query_values = query.iloc[0].to_numpy(dtype=float)
-    explanation = lime_explainer.explain_instance(
-        query_values,
-        predict_probabilities,
-        labels=(class_position,),
-        num_features=len(feature_names),
-        num_samples=num_samples,
-    )
-    contribution_rows = [
-        {
-            "feature_condition": condition,
-            "weight": float(weight),
-            "absolute_weight": abs(float(weight)),
-            "effect": (
-                f"Supports {predicted_class}"
-                if weight >= 0
-                else f"Opposes {predicted_class}"
-            ),
-        }
-        for condition, weight in explanation.as_list(label=class_position)
-    ]
-    contributions = pd.DataFrame(contribution_rows).sort_values(
-        "absolute_weight",
-        ascending=False,
-        kind="stable",
-        ignore_index=True,
-    )
-    probability = float(model.predict_proba(query)[0, class_position])
-    local_prediction = float(np.asarray(explanation.local_pred).reshape(-1)[0])
-
-    return LimeLocalExplanation(
-        query=query.iloc[0].copy(),
-        predicted_class=predicted_class,
-        predicted_probability=probability,
-        surrogate_prediction=local_prediction,
-        surrogate_score=float(explanation.score),
-        intercept=float(explanation.intercept[class_position]),
-        contributions=contributions,
     )
 
 
@@ -1213,8 +1172,6 @@ def _validate_experiment_config(config: GymExperimentConfig) -> None:
         raise ValueError("max_components must be positive.")
     if config.neighbors_per_class < 1:
         raise ValueError("neighbors_per_class must be positive.")
-    if config.lime_num_samples < 100:
-        raise ValueError("lime_num_samples must be at least 100.")
     if config.query_position < 0:
         raise ValueError("query_position cannot be negative.")
     if config.foil_class is not None and (

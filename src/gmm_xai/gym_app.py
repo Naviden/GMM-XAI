@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from html import escape
 from io import BytesIO
 import json
 import logging
@@ -19,8 +20,8 @@ import matplotlib
 # explainer module is imported.
 matplotlib.use("Agg", force=True)
 import matplotlib.pyplot as plt
+import pandas as pd
 
-from gmm_xai.animations import algorithm_animation_html
 from gmm_xai.research_gym import (
     BLACK_BOXES,
     DATASET_DESCRIPTIONS,
@@ -30,14 +31,16 @@ from gmm_xai.research_gym import (
     EXPLANATION_TYPES,
     GymExperimentConfig,
     GymRunResult,
-    LimeLocalExplanation,
     SyntheticDatasetConfig,
     class_labels_for_dataset,
+    prepare_uploaded_dataset,
     run_gym_experiment,
 )
+from gmm_xai.ui_theme import apply_visual_theme, sidebar_section
 
 
 LOGGER = logging.getLogger(__name__)
+_UPLOAD_OPTION = "Upload CSV"
 
 
 def render_app() -> None:
@@ -51,48 +54,132 @@ def render_app() -> None:
         ) from exc
 
     st.set_page_config(
-        page_title="GMM-XAI Research Gym",
-        page_icon="🧪",
+        page_title="GMM-XAI | Explanation Workbench",
+        page_icon="◈",
         layout="wide",
+        initial_sidebar_state="expanded",
     )
-    st.title("🧪 GMM-XAI Research Gym")
-    st.caption(
-        "Build synthetic data or load a benchmark dataset, fit a black-box "
-        "classifier, and inspect GMM-XAI explanations on your computer."
+    apply_visual_theme(st)
+    st.markdown(
+        '<div class="gx-eyebrow">GMM-XAI · Explanation workbench</div>',
+        unsafe_allow_html=True,
+    )
+    st.title("Explain the black box through class patterns.")
+    st.markdown(
+        """
+        <p class="gx-lede">
+        Fit class-conditional Gaussian mixture profiles, inspect how the model
+        represents each predicted class, and relate an individual query to those
+        patterns through one coherent explanation geometry.
+        </p>
+        """,
+        unsafe_allow_html=True,
     )
 
+    dataset_override: tuple[pd.DataFrame, pd.Series, dict[str, str]] | None = None
+    upload_error: str | None = None
+    uploaded_labels: tuple[str, ...] | None = None
+
     with st.sidebar:
-        st.header("Dataset")
-        dataset_name = st.selectbox("Source", DATASET_NAMES)
+        st.markdown(
+            """
+            <div class="gx-side-brand">
+              <strong>GMM-XAI</strong>
+              <span>Configure one reproducible explanation run</span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        sidebar_section(st, "01", "Data source")
+        dataset_name = st.selectbox("Source", DATASET_NAMES + (_UPLOAD_OPTION,))
         if dataset_name == "Synthetic":
-            n_samples = st.slider("Observations", 200, 5_000, 500, step=100)
-            n_classes = st.slider("Classes", 2, 4, 2)
-            continuous_features = st.number_input(
-                "Continuous variables", min_value=0, max_value=20, value=4, step=1
+            with st.expander("Synthetic data design", expanded=True):
+                n_samples = st.slider("Observations", 200, 5_000, 500, step=100)
+                n_classes = st.slider("Classes", 2, 4, 2)
+                continuous_features = st.number_input(
+                    "Continuous variables", min_value=0, max_value=20, value=4, step=1
+                )
+                integer_features = st.number_input(
+                    "Integer variables", min_value=0, max_value=20, value=2, step=1
+                )
+                binary_features = st.number_input(
+                    "Binary variables", min_value=0, max_value=20, value=1, step=1
+                )
+                class_separation = st.slider(
+                    "Class separation", 0.3, 3.0, 1.5, step=0.1
+                )
+                label_noise = st.slider(
+                    "Label noise", 0.0, 0.25, 0.03, step=0.01
+                )
+                st.caption(
+                    "The local builder is numeric/binary. The paper's mixed-data "
+                    "experiments use the native Gaussian–categorical backend."
+                )
+        elif dataset_name == _UPLOAD_OPTION:
+            uploaded_file = st.file_uploader(
+                "CSV file",
+                type=["csv"],
+                help="The file stays in this local Streamlit session.",
             )
-            integer_features = st.number_input(
-                "Integer variables", min_value=0, max_value=20, value=2, step=1
-            )
-            binary_features = st.number_input(
-                "Binary variables", min_value=0, max_value=20, value=1, step=1
-            )
-            st.caption(
-                "Categorical variables are intentionally unavailable until the "
-                "method has a valid mixed-data generative model."
-            )
-            class_separation = st.slider(
-                "Class separation", 0.3, 3.0, 1.5, step=0.1
-            )
-            label_noise = st.slider(
-                "Label noise", 0.0, 0.25, 0.03, step=0.01
-            )
+            n_samples = 40
+            n_classes = 2
+            continuous_features = 0
+            integer_features = 0
+            binary_features = 0
+            class_separation = 1.5
+            label_noise = 0.0
+            if uploaded_file is not None:
+                try:
+                    uploaded_file.seek(0)
+                    uploaded_frame = pd.read_csv(uploaded_file)
+                    if uploaded_frame.empty or not len(uploaded_frame.columns):
+                        raise ValueError("The uploaded CSV is empty.")
+                    target_column = st.selectbox(
+                        "Target column",
+                        list(uploaded_frame.columns),
+                        index=len(uploaded_frame.columns) - 1,
+                    )
+                    dataset_override = prepare_uploaded_dataset(
+                        uploaded_frame,
+                        target_column=str(target_column),
+                    )
+                    upload_X, upload_y, upload_types = dataset_override
+                    n_samples = len(upload_X)
+                    n_classes = int(upload_y.nunique())
+                    continuous_features = sum(
+                        value == "continuous" for value in upload_types.values()
+                    )
+                    integer_features = sum(
+                        value == "integer" for value in upload_types.values()
+                    )
+                    binary_features = sum(
+                        value == "binary" for value in upload_types.values()
+                    )
+                    uploaded_labels = tuple(sorted(upload_y.unique().tolist()))
+                    st.markdown(
+                        (
+                            '<div class="gx-upload-ok">'
+                            f'{n_samples:,} rows · {upload_X.shape[1]} predictors · '
+                            f'{n_classes} classes</div>'
+                        ),
+                        unsafe_allow_html=True,
+                    )
+                    st.caption(
+                        "Numeric predictors are detected as continuous, integer, "
+                        "or binary. Non-numeric predictors are rejected rather than "
+                        "silently encoded."
+                    )
+                except Exception as exc:
+                    upload_error = str(exc)
+                    st.error(upload_error)
+            else:
+                st.caption(
+                    "Upload a CSV with one target column and 2–50 numeric predictors."
+                )
         else:
             n_samples = DATASET_SIZES[str(dataset_name)]
             n_classes = len(
-                class_labels_for_dataset(
-                    str(dataset_name),
-                    synthetic_classes=2,
-                )
+                class_labels_for_dataset(str(dataset_name), synthetic_classes=2)
             )
             continuous_features = 4
             integer_features = 2
@@ -102,14 +189,13 @@ def render_app() -> None:
             st.caption(DATASET_DESCRIPTIONS[str(dataset_name)])
             if dataset_name == "Titanic (OpenML)":
                 st.caption(
-                    "Higher-cardinality categorical fields are omitted; the gym "
-                    "uses a transparent six-feature numeric/binary schema."
+                    "Higher-cardinality fields are omitted in this compact local demo."
                 )
 
-        st.header("Black box")
+        sidebar_section(st, "02", "Black-box model")
         black_box = st.selectbox("Classifier", BLACK_BOXES)
 
-        st.header("Explanation")
+        sidebar_section(st, "03", "Explanation")
         explanation_type = st.selectbox("Type", EXPLANATION_TYPES)
         explanation_audience = st.selectbox(
             "Audience",
@@ -119,63 +205,16 @@ def render_app() -> None:
                 "Layperson uses plain language and simplified labels."
             ),
         )
-        if explanation_audience == "Layperson":
-            st.caption(
-                "Explanation text, plot labels, metrics, and evidence tables will "
-                "use plain language. Research diagnostics remain technical."
-            )
-        else:
-            st.caption(
-                "Technical terminology and complete research evidence will be shown."
-            )
-        if explanation_audience == "Layperson":
-            st.caption(
-                "Choose whether to explain one result, overall patterns, a "
-                "nearby example that changes the result, or why one result was "
-                "returned instead of another."
-            )
-        else:
-            st.caption(
-                "Plain-fact, formal counterfactual, and P-rather-than-Q "
-                "contrastive explanations use the same fitted GMM-XAI model."
-            )
-        if explanation_type == "Local plain-fact":
-            if explanation_audience == "Layperson":
-                st.caption(
-                    "LIME, a comparison method that tests small variations of "
-                    "the case, is shown below the pattern-based explanation."
-                )
-            else:
-                st.caption(
-                    "The LIME explanation is shown below GMM-XAI in this mode."
-                )
-        else:
-            if explanation_audience == "Layperson":
-                st.caption(
-                    "The LIME comparison appears only when explaining one "
-                    "existing result."
-                )
-            else:
-                st.caption(
-                    "LIME remains under Local plain-fact: it is a local attribution "
-                    "method, not a counterfactual or explicit P-vs-Q method."
-                )
-        sample_size = st.slider(
-            "GMM samples per class", 50, 2_000, 500, step=50
+        st.caption(
+            "Plain language with simplified labels; diagnostics remain technical."
+            if explanation_audience == "Layperson"
+            else "Full terminology, evidence tables, and diagnostics."
         )
-        max_components = st.slider("Maximum GMM components", 1, 20, 6)
         neighbors = 40
-        lime_samples = 2_000
         query_position = 0
         foil_class = None
-        if explanation_type == "Local plain-fact":
-            neighbors = st.slider(
-                "Diagnostic neighbors per class", 5, 200, 40, step=5
-            )
-            lime_samples = st.slider(
-                "LIME perturbation samples", 500, 10_000, 2_000, step=500
-            )
         if explanation_type != "Global plain-fact":
+            st.markdown("**Query**")
             query_position = st.slider(
                 "Held-out query position",
                 0,
@@ -188,22 +227,43 @@ def render_app() -> None:
                 if explanation_type == "Counterfactual"
                 else "Foil class (Q)"
             )
+            if uploaded_labels is not None:
+                available_labels = uploaded_labels
+            elif dataset_name == _UPLOAD_OPTION:
+                available_labels = tuple()
+            else:
+                available_labels = class_labels_for_dataset(
+                    str(dataset_name),
+                    synthetic_classes=int(n_classes),
+                )
             foil_choice = st.selectbox(
                 class_choice_label,
-                ["Closest alternative"]
-                + list(
-                    class_labels_for_dataset(
-                        str(dataset_name),
-                        synthetic_classes=int(n_classes),
-                    )
-                ),
+                ["Closest alternative"] + list(available_labels),
             )
             if foil_choice != "Closest alternative":
                 foil_class = str(foil_choice)
-        seed = st.number_input(
-            "Random seed", min_value=0, max_value=1_000_000, value=42, step=1
+
+        with st.expander("Advanced run settings"):
+            sample_size = st.slider(
+                "GMM samples per class", 50, 2_000, 500, step=50
+            )
+            max_components = st.slider("Maximum GMM components", 1, 20, 6)
+            if explanation_type == "Local plain-fact":
+                neighbors = st.slider(
+                    "Diagnostic neighbors per class", 5, 200, 40, step=5
+                )
+            seed = st.number_input(
+                "Random seed", min_value=0, max_value=1_000_000, value=42, step=1
+            )
+        run_clicked = st.button(
+            "Generate explanation",
+            type="primary",
+            width="stretch",
+            disabled=(
+                dataset_name == _UPLOAD_OPTION
+                and (dataset_override is None or upload_error is not None)
+            ),
         )
-        run_clicked = st.button("Run experiment", type="primary", width="stretch")
 
     if run_clicked:
         dataset_config = SyntheticDatasetConfig(
@@ -224,16 +284,16 @@ def render_app() -> None:
             sample_size_per_class=int(sample_size),
             max_components=int(max_components),
             neighbors_per_class=int(neighbors),
-            lime_num_samples=int(lime_samples),
             query_position=int(query_position),
             foil_class=foil_class,
             random_state=int(seed),
         )
         try:
-            with st.spinner("Preparing data, fitting the black box and running mclust…"):
+            with st.spinner("Fitting the black box and building class profiles…"):
                 st.session_state["gym_result"] = run_gym_experiment(
                     dataset_config,
                     experiment_config,
+                    dataset_override=dataset_override,
                 )
         except Exception as exc:  # Streamlit must keep the session alive for feedback.
             LOGGER.exception("GMM-XAI gym run failed")
@@ -251,14 +311,66 @@ def render_app() -> None:
             "experiment again to refresh the result."
         )
     if result is None:
-        st.info("Choose the experiment settings in the sidebar, then select **Run experiment**.")
+        _render_empty_state(st)
         return
 
     _render_result(st, result)
 
 
+def _render_empty_state(st: Any) -> None:
+    st.markdown(
+        """
+        <section class="gx-welcome">
+          <div class="gx-welcome-head">
+            <strong>Four questions, one shared representation</strong>
+            <span>Choose an explanation mode in the control panel</span>
+          </div>
+          <div class="gx-card-grid">
+            <article class="gx-mode-card">
+              <small>GLOBAL</small>
+              <b>How does the model represent each class?</b>
+              <p>Inspect class-level GMM profiles induced by black-box predictions.</p>
+            </article>
+            <article class="gx-mode-card">
+              <small>LOCAL</small>
+              <b>Why was this instance predicted this way?</b>
+              <p>Compare the query with the model's class patterns using the same geometry.</p>
+            </article>
+            <article class="gx-mode-card">
+              <small>CONTRASTIVE</small>
+              <b>Why this class rather than another?</b>
+              <p>Show which features make the query resemble the fact more than the foil.</p>
+            </article>
+            <article class="gx-mode-card">
+              <small>COUNTERFACTUAL</small>
+              <b>What nearby case changes the result?</b>
+              <p>Search a target-class GMM for a valid nearby alternative observation.</p>
+            </article>
+          </div>
+        </section>
+        <div class="gx-workflow">
+          <div><b>01</b><span>Choose data and model</span></div>
+          <div><b>02</b><span>Generate class profiles</span></div>
+          <div><b>03</b><span>Inspect and export evidence</span></div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
 def _render_result(st: Any, result: GymRunResult) -> None:
     layperson = _is_layperson(result)
+    st.markdown(
+        (
+            '<div class="gx-result-heading">'
+            f'<strong>{escape(result.experiment_config.explanation_type)}</strong>'
+            f'<span>{escape(result.dataset_config.dataset_name)} · '
+            f'{escape(result.experiment_config.black_box)} · '
+            f'seed {result.experiment_config.random_state}</span>'
+            '</div>'
+        ),
+        unsafe_allow_html=True,
+    )
     metric_columns = st.columns(4)
     metric_columns[0].metric(
         "Test accuracy" if layperson else "Held-out accuracy",
@@ -272,7 +384,7 @@ def _render_result(st: Any, result: GymRunResult) -> None:
     )
 
     explanation_tab, diagnostics_tab, data_tab = st.tabs(
-        ["Explanation", "Generation diagnostics", "Dataset"]
+        ["Explanation", "Model diagnostics", "Data"]
     )
 
     with explanation_tab:
@@ -321,7 +433,6 @@ def _render_local(st: Any, result: GymRunResult) -> None:
         result.local is None
         or result.local_text is None
         or result.black_box_decision is None
-        or result.lime is None
     ):
         st.error("The local explanation is missing from this run.")
         return
@@ -329,14 +440,14 @@ def _render_local(st: Any, result: GymRunResult) -> None:
     if layperson:
         st.subheader(f"Explanation for case {result.query_index}")
         st.caption(
-            f"Both methods explain why the model returned "
+            f"GMM-XAI explains why the model returned "
             f"**{result.local.predicted_class}** for this case."
         )
         st.markdown("#### Pattern-based explanation")
     else:
-        st.subheader(f"Local explanation comparison · instance {result.query_index}")
+        st.subheader(f"Local GMM-XAI explanation · instance {result.query_index}")
         st.caption(
-            f"GMM-XAI and LIME both explain the black-box output "
+            f"GMM-XAI relates the black-box output "
             f"**{result.local.predicted_class}** for this exact held-out instance."
         )
         st.markdown("#### GMM-XAI plain-fact")
@@ -355,7 +466,6 @@ def _render_local(st: Any, result: GymRunResult) -> None:
         else "#### How the black box reached this output"
     )
     st.markdown(decision.text)
-    _render_algorithm_animation(st, result, decision)
     detail_columns = st.columns([1, 2])
     with detail_columns[0]:
         st.markdown("**Result support**" if layperson else "**Class scores**")
@@ -462,161 +572,6 @@ def _render_local(st: Any, result: GymRunResult) -> None:
         )
         similarity_table = result.local.distances
     st.dataframe(similarity_table, hide_index=True, width="stretch")
-
-    st.divider()
-    _render_lime(
-        st,
-        result.lime,
-        result.timings["lime_explanation_seconds"],
-        audience=_audience(result),
-    )
-
-
-def _render_algorithm_animation(
-    st: Any,
-    result: GymRunResult,
-    decision: Any,
-) -> None:
-    """Place the algorithm animation beside, not instead of, exact evidence."""
-
-    layperson = _is_layperson(result)
-    st.markdown(
-        "#### See how the model builds its result"
-        if layperson
-        else f"#### Algorithm animation · {decision.model_name}"
-    )
-    st.caption(
-        "The animation illustrates the main idea. The explanation above and "
-        "the values below describe this exact case."
-        if layperson
-        else "The mechanism is animated conceptually; final probabilities and "
-        "named feature effects are taken from the current prediction."
-    )
-    st.html(
-        algorithm_animation_html(
-            decision,
-            audience=_audience(result),
-            model=result.model,
-        )
-    )
-
-
-def _render_lime(
-    st: Any,
-    explanation: LimeLocalExplanation,
-    runtime_seconds: float,
-    *,
-    audience: str = "Technical",
-) -> None:
-    layperson = audience == "Layperson"
-    if layperson:
-        st.markdown("#### LIME comparison · same case and result")
-        st.caption(
-            "LIME makes small variations of this case and estimates which values "
-            "push the model toward or away from the displayed result."
-        )
-    else:
-        st.markdown("#### LIME baseline · same instance and class")
-        st.caption(
-            "Positive weights support the displayed black-box class; negative "
-            "weights oppose it. LIME fits a local surrogate around the query and "
-            "does not use the GMM samples."
-        )
-    metrics = st.columns(4)
-    metrics[0].metric(
-        "Explained result" if layperson else "Explained class",
-        str(explanation.predicted_class),
-    )
-    metrics[1].metric(
-        "Model support" if layperson else "Black-box probability",
-        f"{100.0 * explanation.predicted_probability:.1f}%",
-    )
-    metrics[2].metric(
-        "Approximation quality" if layperson else "LIME surrogate R²",
-        f"{explanation.surrogate_score:.3f}",
-        help=(
-            "Closer to 1 means LIME reproduced the model more faithfully near "
-            "this case."
-            if layperson
-            else None
-        ),
-    )
-    metrics[3].metric(
-        "Explanation time" if layperson else "LIME runtime",
-        f"{runtime_seconds:.2f} s",
-    )
-
-    figure = _plot_lime(explanation, audience=audience)
-    image = _figure_bytes(figure)
-    st.pyplot(figure, width="stretch")
-    plt.close(figure)
-
-    downloads = st.columns(2)
-    downloads[0].download_button(
-        "Download LIME plot",
-        image,
-        file_name="lime_local_explanation.png",
-        mime="image/png",
-    )
-    downloads[1].download_button(
-        "Download LIME weights",
-        explanation.contributions.to_csv(index=False).encode("utf-8"),
-        file_name="lime_local_weights.csv",
-        mime="text/csv",
-    )
-    st.subheader(
-        "LIME estimated measurement effects"
-        if layperson
-        else "LIME feature contributions"
-    )
-    contribution_table = explanation.contributions
-    if layperson:
-        contribution_table = contribution_table[
-            ["feature_condition", "weight", "effect"]
-        ].rename(
-            columns={
-                "feature_condition": "Condition",
-                "weight": "Effect on result",
-                "effect": "Direction",
-            }
-        )
-    st.dataframe(contribution_table, hide_index=True, width="stretch")
-
-
-def _plot_lime(
-    explanation: LimeLocalExplanation,
-    *,
-    audience: str = "Technical",
-) -> plt.Figure:
-    layperson = audience == "Layperson"
-    ordered = explanation.contributions.sort_values(
-        "absolute_weight", ascending=True, kind="stable"
-    )
-    height = max(3.2, 0.55 * len(ordered) + 1.4)
-    figure, axis = plt.subplots(figsize=(10, height))
-    colors = ["#167a4a" if weight >= 0 else "#c43c39" for weight in ordered["weight"]]
-    axis.barh(
-        ordered["feature_condition"],
-        ordered["weight"],
-        color=colors,
-        edgecolor="black",
-        linewidth=0.5,
-    )
-    axis.axvline(0.0, color="black", linewidth=1.0)
-    axis.set_xlabel(
-        f"Effect on support for {explanation.predicted_class}"
-        if layperson
-        else f"Contribution toward class {explanation.predicted_class}"
-    )
-    axis.set_title(
-        "LIME Estimated Measurement Effects"
-        if layperson
-        else "LIME Local Feature Contributions"
-    )
-    axis.grid(axis="x", alpha=0.2)
-    figure.tight_layout()
-    return figure
-
 
 def _render_counterfactual(st: Any, result: GymRunResult) -> None:
     explanation = result.counterfactual
@@ -983,17 +938,6 @@ def _metadata_json(result: GymRunResult) -> str:
         "accuracy": result.accuracy,
         "query_index": None if result.query_index is None else str(result.query_index),
         "feature_types": result.feature_types,
-        "lime": (
-            None
-            if result.lime is None
-            else {
-                "predicted_class": str(result.lime.predicted_class),
-                "predicted_probability": result.lime.predicted_probability,
-                "surrogate_prediction": result.lime.surrogate_prediction,
-                "surrogate_score": result.lime.surrogate_score,
-                "intercept": result.lime.intercept,
-            }
-        ),
         "black_box_decision": (
             None
             if result.black_box_decision is None
