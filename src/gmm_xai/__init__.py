@@ -44,4 +44,4 @@ __all__ = [
     "infer_feature_types",
 ]
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"

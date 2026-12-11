@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 import pandas as pd
 from pandas.testing import assert_frame_equal, assert_series_equal
@@ -180,6 +182,43 @@ def test_counterfactual_has_valid_category_and_attains_target() -> None:
         explanation.changes["feature"] == "colour"
     ].iloc[0]
     assert categorical_change["feature_dissimilarity"] in {0.0, 1.0}
+
+
+def test_user_facing_text_formats_numpy_scalars_without_repr_or_exponents() -> None:
+    explainer, frame = _fitted_explainer(importance_mode="uniform")
+
+    assert explainer._format_value(np.float64(-984.0)) == "-984"
+    assert explainer._format_value(np.float64(1060.0)) == "1060"
+    assert explainer._format_value(np.float64(1.0)) == "1"
+
+    explainer.numeric_summary_.loc[
+        :, ["median", "lower", "upper"]
+    ] = np.float64(1060.0)
+    global_text = explainer.explain_global_text(top_features=3, audience="Layperson")
+    assert "1060" in global_text
+    assert "e+" not in global_text.lower()
+
+    local = explainer.explain_local(frame.iloc[[14]])
+    floating_label = np.float64(float(local.predicted_class))
+    local_text = explainer.explain_local_text(
+        replace(local, predicted_class=floating_label), audience="Layperson"
+    )
+    assert f"model result {int(floating_label)}." in local_text
+    assert f"model result {floating_label}." not in local_text
+
+    factual = int(explainer.model.predict(frame.iloc[[8]])[0])
+    counterfactual = explainer.explain_counterfactual(
+        frame.iloc[[8]], target_class=1 - factual
+    )
+    changes = counterfactual.changes.copy()
+    changed_index = changes.index[changes["changed"]][0]
+    changes.loc[changed_index, "factual_value"] = np.float64(0.0)
+    changes.loc[changed_index, "counterfactual_value"] = np.float64(-984.0)
+    counterfactual_text = explainer.explain_counterfactual_text(
+        replace(counterfactual, changes=changes), audience="Layperson"
+    )
+    assert "np.float64" not in counterfactual_text
+    assert "to -984" in counterfactual_text
 
 
 def test_pure_categorical_fit_and_deterministic_outputs() -> None:

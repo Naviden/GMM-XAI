@@ -364,6 +364,7 @@ class MixedGMMExplainer:
             )
         ]
         for class_id, class_label in self.id_to_class_.items():
+            class_text = self._format_value(class_label)
             details: list[str] = []
             for feature in selected:
                 if self.feature_types_[feature] in NUMERIC_FEATURE_TYPES:
@@ -389,15 +390,15 @@ class MixedGMMExplainer:
                     mode = rows.loc[rows["is_mode"]].iloc[0]
                     if layperson:
                         details.append(
-                            f"{feature} is most often {mode['level']!r} "
+                            f"{feature} is most often {self._format_value(mode['level'])} "
                             f"({100.0 * float(mode['probability']):.1f}% of this pattern)"
                         )
                     else:
                         details.append(
-                            f"{feature} mode {mode['level']!r} with marginal "
+                            f"{feature} mode {self._format_value(mode['level'])} with marginal "
                             f"probability {float(mode['probability']):.3f}"
                         )
-            paragraphs.append(f"For {class_label}: " + "; ".join(details) + ".")
+            paragraphs.append(f"For {class_text}: " + "; ".join(details) + ".")
         paragraphs.append(
             (
                 "These are patterns in the model's results, not rules saying that "
@@ -489,18 +490,20 @@ class MixedGMMExplainer:
         layperson = _is_layperson(audience)
         subject = "This instance" if instance_label is None else f"Instance {instance_label}"
         fact = explanation.predicted_class
+        fact_text = self._format_value(fact)
         fact_row = explanation.distances.loc[
             explanation.distances["class_label"] == fact
         ].iloc[0]
         alternatives = explanation.distances.loc[
             explanation.distances["class_label"] != fact
         ].sort_values("profile_distance", kind="stable")
-        comparison = f"Its profile similarity to {fact} is {float(fact_row['similarity_percent']):.1f}%"
+        comparison = f"Its profile similarity to {fact_text} is {float(fact_row['similarity_percent']):.1f}%"
         if not alternatives.empty:
             foil = alternatives.iloc[0]
+            foil_text = self._format_value(foil["class_label"])
             comparison += (
                 f", compared with {float(foil['similarity_percent']):.1f}% "
-                f"for the closest alternative, {foil['class_label']}"
+                f"for the closest alternative, {foil_text}"
             )
         comparison += "."
 
@@ -519,13 +522,13 @@ class MixedGMMExplainer:
         )
         if layperson:
             return (
-                f"{subject} receives the model result {fact}. {comparison} "
+                f"{subject} receives the model result {fact_text}. {comparison} "
                 f"The strongest matching information comes from {features}."
                 f"{category_text} The percentages describe resemblance to usual "
                 "model-result patterns, not the model's confidence."
             )
         return (
-            f"{subject} is classified by the black-box model as {fact}. "
+            f"{subject} is classified by the black-box model as {fact_text}. "
             f"{comparison} The strongest importance-weighted profile matches are "
             f"{features}.{category_text} Numeric evidence uses normalized distance; "
             "categorical evidence uses one minus the class-profile probability of "
@@ -635,6 +638,8 @@ class MixedGMMExplainer:
         layperson = _is_layperson(audience)
         fact = explanation.fact_class
         foil = explanation.foil_class
+        fact_text = self._format_value(fact)
+        foil_text = self._format_value(foil)
         supportive = explanation.differences.loc[
             explanation.differences["contrastive_advantage"] > 0
         ].head(top_features)
@@ -644,26 +649,26 @@ class MixedGMMExplainer:
                 details.append(
                     f"{row.feature}={row.query_value!r} occurs with profile "
                     f"probability {float(row.fact_category_probability):.3f} for "
-                    f"{fact} versus {float(row.foil_category_probability):.3f} for {foil}"
+                    f"{fact_text} versus {float(row.foil_category_probability):.3f} for {foil_text}"
                 )
             else:
                 details.append(
                     f"{row.feature}={self._format_value(row.query_value)} is closer "
-                    f"to the {fact} median than to the {foil} median"
+                    f"to the {fact_text} median than to the {foil_text} median"
                 )
         evidence = "; ".join(details) if details else "no individual feature favors the fact profile"
         if layperson:
             evidence = evidence.replace("profile probability", "usual frequency")
             return (
-                f"Why {fact} instead of {foil}? The model returned {fact}. Its "
-                f"measurements and categories match the usual {fact} pattern by "
-                f"{explanation.fact_similarity_percent:.1f}% and the {foil} pattern "
+                f"Why {fact_text} instead of {foil_text}? The model returned {fact_text}. Its "
+                f"measurements and categories match the usual {fact_text} pattern by "
+                f"{explanation.fact_similarity_percent:.1f}% and the {foil_text} pattern "
                 f"by {explanation.foil_similarity_percent:.1f}%. The clearest "
                 f"differences are: {evidence}. This pattern comparison is not a "
                 "causal claim."
             )
         return (
-            f"Why {fact} rather than {foil}? The mixed GMM profile similarities are "
+            f"Why {fact_text} rather than {foil_text}? The mixed GMM profile similarities are "
             f"{explanation.fact_similarity_percent:.1f}% and "
             f"{explanation.foil_similarity_percent:.1f}%, respectively. The "
             f"strongest importance-weighted contrastive evidence is: {evidence}. "
@@ -826,14 +831,17 @@ class MixedGMMExplainer:
         layperson = _is_layperson(audience)
         selected = explanation.changes.loc[explanation.changes["changed"]].head(top_changes)
         details = [
-            f"{row.feature} from {row.factual_value!r} to {row.counterfactual_value!r}"
+            f"{row.feature} from {self._format_value(row.factual_value)} "
+            f"to {self._format_value(row.counterfactual_value)}"
             for row in selected.itertuples(index=False)
         ]
         changes = "; ".join(details) if details else "no feature changes"
+        factual_text = self._format_value(explanation.factual_class)
+        target_text = self._format_value(explanation.target_class)
         if layperson:
             return (
-                f"The model currently returns {explanation.factual_class}. The "
-                f"closest generated example that returns {explanation.target_class} "
+                f"The model currently returns {factual_text}. The "
+                f"closest generated example that returns {target_text} "
                 f"changes {explanation.changed_features} fields: {changes}. "
                 "Categories are changed only to values observed in the data. This "
                 "is a nearby example, not advice or a causal claim."
@@ -841,7 +849,7 @@ class MixedGMMExplainer:
         return (
             f"The nearest target-valid Gaussian--categorical mixture candidate "
             f"changes {explanation.changed_features} features from "
-            f"{explanation.factual_class} to {explanation.target_class}: {changes}. "
+            f"{factual_text} to {target_text}: {changes}. "
             f"Its importance-weighted mixed distance is "
             f"{explanation.weighted_distance:.3f}; "
             f"{explanation.valid_candidate_count} of "
@@ -1122,15 +1130,17 @@ class MixedGMMExplainer:
         )
         row = categorical.iloc[0]
         probability = 100.0 * float(row["category_probability"])
+        fact_text = self._format_value(fact_class)
+        query_text = self._format_value(row["query_value"])
         if layperson:
             return (
-                f" For {row['feature']}, the value {row['query_value']!r} appears "
-                f"in {probability:.1f}% of the learned {fact_class} pattern."
+                f" For {row['feature']}, the value {query_text} appears "
+                f"in {probability:.1f}% of the learned {fact_text} pattern."
             )
         return (
-            f" Categorical evidence: {row['feature']}={row['query_value']!r} has "
+            f" Categorical evidence: {row['feature']}={query_text} has "
             f"marginal probability {probability / 100.0:.3f} in the "
-            f"{fact_class} mixture profile."
+            f"{fact_text} mixture profile."
         )
 
     def _behavioral_importance(self, evaluation: pd.DataFrame) -> pd.Series:
@@ -1244,8 +1254,13 @@ class MixedGMMExplainer:
         if isinstance(value, (np.integer, int)):
             return str(int(value))
         if isinstance(value, (np.floating, float)):
-            return f"{float(value):.3g}"
-        return repr(value)
+            numeric = float(value)
+            if numeric == 0.0:
+                return "0"
+            return np.format_float_positional(
+                numeric, precision=3, unique=False, fractional=False, trim="-"
+            )
+        return str(value)
 
     @staticmethod
     def _labels_equal(left: Any, right: Any) -> bool:
