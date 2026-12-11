@@ -29,7 +29,8 @@ through `predict`; a scikit-learn `Pipeline` is convenient for mixed data.
 Feature types are inferred automatically and can be overridden when an
 integer-coded column is actually categorical.
 
-**Hosted demo:** [generate GMM-XAI explanations in the browser](https://gmm-xai-demo.vercel.app/).
+**Hosted demo:** [generate GMM-XAI explanations in the browser](https://gmm-xai-demo.vercel.app/)
+([source and local preview instructions](reviewer-demo/README.md)).
 
 **Reviewer quick start:** [install and run the full local GMM-XAI Research
 Gym](docs/RESEARCH_GYM.md).

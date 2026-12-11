@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Generate illustrative GMM-XAI global, local, contrastive, and counterfactual explanations in the browser." />
+    <meta name="theme-color" content="#17324d" />
+    <title>GMM-XAI explanation generator</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="GMM-XAI explanation generator">
+        <span class="brand-mark" aria-hidden="true">G</span>
+        <span>GMM-XAI</span>
+      </a>
+      <span class="demo-label">Illustrative browser demo</span>
+      <a class="source-link" href="https://github.com/Naviden/GMM-XAI" target="_blank" rel="noreferrer">Source code ↗</a>
+    </header>
+
+    <main class="app-shell">
+      <section class="intro">
+        <p class="eyebrow">Explanation generator</p>
+        <h1>See how the model characterizes a prediction.</h1>
+        <p>Change an instance, select an explanation, and generate the result. The demo uses a small synthetic black box and fixed class profiles so it runs entirely in the browser.</p>
+      </section>
+
+      <section class="workspace" aria-label="GMM-XAI explanation tool">
+        <aside class="input-panel">
+          <div class="panel-heading">
+            <span class="step">1</span>
+            <div>
+              <p class="eyebrow">Instance</p>
+              <h2>Configure a case</h2>
+            </div>
+          </div>
+
+          <label class="field-label" for="preset">Example case</label>
+          <select id="preset">
+            <option value="approved">Case A · likely class A</option>
+            <option value="review">Case B · likely class B</option>
+            <option value="borderline">Case C · borderline</option>
+          </select>
+
+          <details class="customize-case">
+            <summary>Customize this case</summary>
+            <p>Optional: change the preset values before generating the explanation.</p>
+            <div class="input-list">
+              <label class="range-field" for="age">
+                <span><strong>Age</strong><output id="age-output">38 years</output></span>
+                <input id="age" type="range" min="20" max="70" step="1" value="38" />
+              </label>
+              <label class="range-field" for="income">
+                <span><strong>Annual income</strong><output id="income-output">€72k</output></span>
+                <input id="income" type="range" min="20" max="120" step="1" value="72" />
+              </label>
+              <label class="range-field" for="debt">
+                <span><strong>Debt ratio</strong><output id="debt-output">26%</output></span>
+                <input id="debt" type="range" min="0" max="90" step="1" value="26" />
+              </label>
+              <label class="range-field" for="savings">
+                <span><strong>Savings</strong><output id="savings-output">€64k</output></span>
+                <input id="savings" type="range" min="0" max="120" step="1" value="64" />
+              </label>
+            </div>
+
+            <label class="field-label" for="housing">Housing</label>
+            <select id="housing">
+              <option>Rent</option>
+              <option selected>Mortgage</option>
+              <option>Own</option>
+            </select>
+          </details>
+
+          <fieldset>
+            <legend>Explanation type</legend>
+            <div class="mode-grid" id="mode-controls">
+              <button type="button" data-mode="global" aria-pressed="false"><strong>Global</strong><span>Class patterns</span></button>
+              <button type="button" data-mode="local" aria-pressed="true"><strong>Local</strong><span>Query similarity</span></button>
+              <button type="button" data-mode="contrastive" aria-pressed="false"><strong>Contrastive</strong><span>Fact vs foil</span></button>
+              <button type="button" data-mode="counterfactual" aria-pressed="false"><strong>Counterfactual</strong><span>Nearby alternative</span></button>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Explanation language</legend>
+            <div class="language-toggle" id="language-controls">
+              <button type="button" data-language="plain" aria-pressed="true">Plain</button>
+              <button type="button" data-language="technical" aria-pressed="false">Technical</button>
+            </div>
+          </fieldset>
+
+          <button type="button" class="generate-button" id="generate">Generate explanation <span aria-hidden="true">→</span></button>
+          <p class="dirty-note" id="dirty-note" hidden>Inputs changed. Generate again to update the explanation.</p>
+        </aside>
+
+        <section class="output-panel" aria-live="polite" aria-busy="false">
+          <div class="panel-heading output-heading">
+            <span class="step">2</span>
+            <div>
+              <p class="eyebrow">Generated result</p>
+              <h2 id="result-title">Local explanation</h2>
+            </div>
+            <span class="prediction-chip" id="prediction-chip">Predicted A</span>
+          </div>
+
+          <div class="answer-block">
+            <span class="answer-label">Answered question</span>
+            <p id="answered-question">Why did the model predict this instance as class A?</p>
+          </div>
+
+          <div class="visual-card">
+            <div id="visualization"></div>
+          </div>
+
+          <article class="explanation-card">
+            <div class="explanation-heading">
+              <h3>Explanation</h3>
+              <div id="similarities" class="similarities"></div>
+            </div>
+            <p id="explanation-text"></p>
+            <div id="detail-list" class="detail-list"></div>
+          </article>
+        </section>
+      </section>
+
+      <p class="scope-note"><strong>Demo scope:</strong> calculations are live, but the black box and class profiles are an illustrative synthetic preset. The repository contains the full fitting workflow for real data.</p>
+    </main>
+
+    <script src="./app.js" defer></script>
+  </body>
+</html>
